@@ -1,6 +1,7 @@
 @import url("https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,100..900;1,100..900&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
 @import "tailwindcss";
 @import "tw-animate-css";
+@plugin "@tailwindcss/typography";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -558,11 +559,19 @@ html[data-appearance-theme="dark"] {
   [role="tooltip"],
   [data-sonner-toaster],
   .toaster,
+  .collaboration-cursor__caret,
+  .collaboration-cursor__label,
   header:not(.print-bsc-header):not(.official-form-header):not(.evaluation-header-container):not(.print-include),
   footer:not(.print-bsc-footer):not(.official-form-footer):not(.evaluation-footer-container):not(.print-include),
   section[aria-labelledby="pr-system-controls"],
   #pr-system-controls {
     display: none !important;
+  }
+
+  .collab-editor-canvas {
+    border: 0 !important;
+    box-shadow: none !important;
+    padding: 0 !important;
   }
 
   /* Support printing from inside Supplier Evaluation Preview Modal */
@@ -1720,3 +1729,97 @@ html.dark .hover\:bg-neutral-100:hover {
   background-color: rgba(255, 255, 255, 0.08) !important;
 }
 
+
+/* ── Tiptap + Yjs Live Collaboration Cursor Styles ── */
+.collaboration-cursor__caret {
+  border-left: 2px solid #881337;
+  border-right: 1px solid #881337;
+  margin-left: -1px;
+  margin-right: -1px;
+  pointer-events: none;
+  position: relative;
+  word-break: normal;
+}
+
+.collaboration-cursor__label {
+  border-radius: 6px 6px 6px 0;
+  color: #ffffff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+  left: -1px;
+  line-height: 1.2;
+  padding: 2px 6px;
+  position: absolute;
+  top: -1.55em;
+  user-select: none;
+  white-space: nowrap;
+  z-index: 10;
+}
+
+/* ── Tiptap Collaborative Table & Form Grid Styles ── */
+.ProseMirror table {
+  border-collapse: collapse;
+  margin: 1rem 0;
+  overflow: hidden;
+  table-layout: fixed;
+  width: 100%;
+}
+
+.ProseMirror td,
+.ProseMirror th {
+  border: 2px solid #cbd5e1;
+  box-sizing: border-box;
+  min-width: 1em;
+  padding: 0.55rem 0.75rem;
+  position: relative;
+  vertical-align: top;
+}
+
+.dark .ProseMirror td,
+.dark .ProseMirror th {
+  border-color: #334155;
+}
+
+.ProseMirror th {
+  background-color: #f8fafc;
+  font-weight: 700;
+  text-align: left;
+}
+
+.dark .ProseMirror th {
+  background-color: #1e293b;
+}
+
+.ProseMirror .selectedCell::after {
+  background: rgba(136, 19, 55, 0.12);
+  content: "";
+  inset: 0;
+  pointer-events: none;
+  position: absolute;
+  z-index: 2;
+}
+
+.ProseMirror .column-resize-handle {
+  background-color: #881337;
+  bottom: -2px;
+  pointer-events: none;
+  position: absolute;
+  right: -2px;
+  top: 0;
+  width: 4px;
+}
+
+@media print {
+  .ProseMirror td,
+  .ProseMirror th {
+    border: 1px solid #0f172a !important;
+  }
+  .ProseMirror th {
+    background-color: #f1f5f9 !important;
+  }
+  .ProseMirror .column-resize-handle,
+  .ProseMirror .selectedCell::after {
+    display: none !important;
+  }
+}

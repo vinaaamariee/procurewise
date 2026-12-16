@@ -1,4 +1,6 @@
-import { decimal, index, integer, json, pgSchema, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
+import { decimal, index, integer, json, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import type { TiptapJSON as JSONContent } from "../shared/collabDocs";
 import { PR_STATUSES, USER_ROLES } from "../shared/procurementRules";
 
 const procurewiseSchema = pgSchema("procurewise");
@@ -636,6 +638,46 @@ export const formTemplates = procurewiseSchema.table("form_templates", {
   uniqueIndex("form_template_key_version_unique").on(table.templateKey, table.version),
   index("form_template_key_status_idx").on(table.templateKey, table.status),
 ]);
+
+// ─── Collaborative Documents (Tiptap + Yjs) ──────────────────────────────────
+// `documents` holds the *live* document. Two representations are stored:
+//   • content   – Tiptap JSON. Easy to query, search, export and preview.
+//   • yjsState  – base64 of Y.encodeStateAsUpdate(ydoc). This is the CRDT
+//                 history; restoring it on load lets peers merge cleanly
+//                 instead of duplicating text after a reload.
+export const documents = procurewiseSchema.table("documents", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: text("title").default("Untitled Document").notNull(),
+  content: jsonb("content").$type<JSONContent>(),
+  yjsState: text("yjsState"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull(),
+});
+
+// `document_versions` is an append-only list of point-in-time snapshots.
+// Rows are never updated, which gives an audit-friendly version history.
+export const documentVersions = procurewiseSchema.table("document_versions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  documentId: uuid("documentId").notNull().references(() => documents.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  content: jsonb("content").$type<JSONContent>().notNull(),
+  label: text("label"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+}, (table) => [
+  index("document_versions_document_created_idx").on(table.documentId, table.createdAt),
+]);
+
+export const documentsRelations = relations(documents, ({ many }) => ({
+  versions: many(documentVersions),
+}));
+
+export const documentVersionsRelations = relations(documentVersions, ({ one }) => ({
+  document: one(documents, { fields: [documentVersions.documentId], references: [documents.id] }),
+}));
+
+export type Document = typeof documents.$inferSelect;
+export type NewDocument = typeof documents.$inferInsert;
+export type DocumentVersion = typeof documentVersions.$inferSelect;
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;

@@ -9,6 +9,7 @@ import { ThemeProvider } from "./contexts/ThemeContext";
 import Dashboard from "./pages/Dashboard";
 import Access from "./pages/Access";
 import DocumentsPage from "./pages/Documents";
+import { CollabDocDetailPage, CollabDocsListPage } from "./pages/CollabDocsPage";
 import NotificationsPage from "./pages/Notifications";
 import {
   ForecastPage,
@@ -68,6 +69,8 @@ function Router() {
       <Route path={"/rfq"}>{protectedPage(<PreCanvassPage />)}</Route>
       <Route path={"/purchase-orders"}>{protectedPage(<PurchaseOrderPage />)}</Route>
       <Route path={"/documents"}>{protectedPage(<DocumentsPage />)}</Route>
+      <Route path={"/docs"}>{protectedPage(<CollabDocsListPage />)}</Route>
+      <Route path={"/docs/:id"}>{protectedPage(<CollabDocDetailPage />)}</Route>
       <Route path={"/notifications"}>{protectedPage(<NotificationsPage />)}</Route>
       <Route path={"/officer/notices"}>{protectedPage(<NoticeWorkflowPage />)}</Route>
       <Route path={"/officer/transmittals"}>{protectedPage(<TransmittalsPage />)}</Route>

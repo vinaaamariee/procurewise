@@ -7,6 +7,7 @@ import { activateFormTemplate, assignPurchaseRequestOfficer, assignRfqNumber, ge
 import { getSupabaseRealtimePublicConfig, publishProcurementRealtimeUpdate } from "./supabaseRealtime";
 import { confirmUnconfirmedUser, registerEndUser, resetPasswordDirect } from "./supabaseAuth";
 import { sendTestWorkflowEmail } from "./services/emailService";
+import { collabDocsRouter } from "./collabDocsRouter";
 import { getNextPrStatus, normalizeProcurementRole, roleCanAct, type ProcurementRole, type PersistedUserRole } from "../shared/procurementRules";
 import { BEST_VALUE_CRITERION_KEYS } from "../shared/bestValuePolicy";
 import { INSTITUTIONAL_OFFICES } from "../shared/institutionalOffices";
@@ -68,6 +69,8 @@ export const appRouter = router({
       .mutation(async ({ input }) => resetPasswordDirect(input.email, input.password)),
     updateMyOffice: protectedProcedure.input(z.object({ officeName: z.string().max(180) })).mutation(({ ctx, input }) => updateMyOffice(input.officeName, ctx.user)),
   }),
+  // Real-time collaborative documents (Tiptap + Yjs) with version history
+  collabDocs: collabDocsRouter,
   procurement: router({
     dashboard: protectedProcedure.query(({ ctx }) => getProcurementDashboard(ctx.user)),
     analytics: router({
