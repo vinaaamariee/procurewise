@@ -502,15 +502,15 @@ export default function Dashboard() {
       {/* =================================================================== */}
       {/* 4. COLLAPSIBLE INSTITUTIONAL SUMMARY & AUDIT DRAWER                 */}
       {/* =================================================================== */}
-      <details className="group rounded-2xl border-2 border-slate-200 bg-slate-50/90 p-5 dark:border-slate-800 dark:bg-slate-900/70">
-        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-2 py-1.5 text-base font-bold text-slate-900 dark:text-slate-100">
+      <details className="group rounded-2xl border-2 border-[#93c5fd] bg-[#eff6ff]/75 p-5 dark:border-blue-900/70 dark:bg-[#1e3a5f]/25">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-2 py-1.5 text-base font-bold text-[#1e3a5f] dark:text-blue-100">
           <div className="flex items-center gap-3">
-            <BarChart3 className="h-5 w-5 shrink-0 text-[#881337] dark:text-rose-400" aria-hidden="true" />
+            <BarChart3 className="h-5 w-5 shrink-0 text-[#1e3a5f] dark:text-blue-300" aria-hidden="true" />
             <span>
               View Institutional Procurement Summary &amp; Turnaround Times (For Office Heads &amp; Audit)
             </span>
           </div>
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200">
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#93c5fd] bg-white px-3 py-1.5 text-sm font-semibold text-[#1e3a5f] dark:border-blue-800 dark:bg-slate-900 dark:text-blue-200">
             <span>Expand Summary</span>
             <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
           </span>

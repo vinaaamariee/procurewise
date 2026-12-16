@@ -235,7 +235,7 @@ export function NotificationCenterDrawer({
             <span
               className={
                 totalActionCount > 0
-                  ? "inline-flex min-h-6 min-w-7 items-center justify-center rounded-lg bg-[#881337] px-2 py-0.5 text-sm font-bold text-white dark:bg-rose-600"
+                  ? "inline-flex min-h-6 min-w-7 items-center justify-center rounded-lg bg-red-600 px-2 py-0.5 text-sm font-bold text-white"
                   : "inline-flex min-h-6 min-w-7 items-center justify-center rounded-lg bg-slate-200 px-2 py-0.5 text-sm font-bold text-slate-700 dark:bg-slate-700 dark:text-slate-200"
               }
             >
@@ -764,7 +764,7 @@ export function NotificationCenterDrawer({
                     className={`p-3 space-y-1.5 transition-colors ${
                       notification.readAt
                         ? "hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                        : "bg-[#fffaf0]/80 dark:bg-[#1f1b13]/40 border-l-2 border-[#881337]"
+                        : "bg-[#eff6ff] dark:bg-[#1e3a5f]/30 border-l-2 border-[#1e3a5f] dark:border-blue-400"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -774,7 +774,7 @@ export function NotificationCenterDrawer({
                         </span>
                         {!notification.readAt && (
                           <span
-                            className="h-1.5 w-1.5 rounded-full bg-[#881337] shrink-0"
+                            className="h-2 w-2 rounded-full bg-red-600 shrink-0"
                             aria-label="Unread"
                           />
                         )}

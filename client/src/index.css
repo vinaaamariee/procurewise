@@ -1852,3 +1852,21 @@ html.dark .hover\:bg-neutral-100:hover {
 body {
   background-color: var(--bsc-canvas);
 }
+
+/* Global Dark Mode Maroon elevation so every #881337 CTA stays vibrant across all pages */
+.dark .bg-\[\#881337\],
+html[data-appearance-theme="dark"] .bg-\[\#881337\] {
+  background-color: #be123c !important;
+}
+
+.dark .hover\:bg-\[\#70102e\]:hover,
+.dark .hover\:bg-\[\#6b0f2b\]:hover,
+html[data-appearance-theme="dark"] .hover\:bg-\[\#70102e\]:hover,
+html[data-appearance-theme="dark"] .hover\:bg-\[\#6b0f2b\]:hover {
+  background-color: #9f1239 !important;
+}
+
+.dark .border-\[\#881337\],
+html[data-appearance-theme="dark"] .border-\[\#881337\] {
+  border-color: #be123c !important;
+}
