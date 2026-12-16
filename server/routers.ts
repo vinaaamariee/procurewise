@@ -8,6 +8,7 @@ import { getSupabaseRealtimePublicConfig, publishProcurementRealtimeUpdate } fro
 import { confirmUnconfirmedUser, registerEndUser, resetPasswordDirect } from "./supabaseAuth";
 import { sendTestWorkflowEmail } from "./services/emailService";
 import { collabDocsRouter } from "./collabDocsRouter";
+import { notificationsRouter } from "./routers/notifications";
 import { getNextPrStatus, normalizeProcurementRole, roleCanAct, type ProcurementRole, type PersistedUserRole } from "../shared/procurementRules";
 import { BEST_VALUE_CRITERION_KEYS } from "../shared/bestValuePolicy";
 import { INSTITUTIONAL_OFFICES } from "../shared/institutionalOffices";
@@ -71,6 +72,8 @@ export const appRouter = router({
   }),
   // Real-time collaborative documents (Tiptap + Yjs) with version history
   collabDocs: collabDocsRouter,
+  // Real-time user notifications (Supabase Realtime + Sonner toasts)
+  notifications: notificationsRouter,
   procurement: router({
     dashboard: protectedProcedure.query(({ ctx }) => getProcurementDashboard(ctx.user)),
     analytics: router({

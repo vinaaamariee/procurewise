@@ -1,5 +1,5 @@
 import { relations } from "drizzle-orm";
-import { decimal, index, integer, json, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
+import { boolean, decimal, index, integer, json, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 import type { TiptapJSON as JSONContent } from "../shared/collabDocs";
 import { PR_STATUSES, USER_ROLES } from "../shared/procurementRules";
 
@@ -678,6 +678,29 @@ export const documentVersionsRelations = relations(documentVersions, ({ one }) =
 export type Document = typeof documents.$inferSelect;
 export type NewDocument = typeof documents.$inferInsert;
 export type DocumentVersion = typeof documentVersions.$inferSelect;
+
+// ─── Real-Time User Notifications (Supabase Realtime + tRPC) ─────────────────
+// Note: ProcureWise's `users.id` is an integer identity primary key (matching
+// `ctx.user.id`), so `user_id` references `procurewise.users.id`.
+export const NOTIFICATION_TYPES = ["info", "approval", "document", "rfq", "system"] as const;
+export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
+
+export const notifications = procurewiseSchema.table("notifications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  type: text("type").$type<NotificationType>().default("info").notNull(),
+  title: text("title").notNull(),
+  message: text("message").notNull(),
+  linkUrl: text("link_url"),
+  isRead: boolean("is_read").default(false).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  index("notifications_user_created_idx").on(table.userId, table.createdAt),
+  index("notifications_user_read_idx").on(table.userId, table.isRead),
+]);
+
+export type Notification = typeof notifications.$inferSelect;
+export type NewNotification = typeof notifications.$inferInsert;
 
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;

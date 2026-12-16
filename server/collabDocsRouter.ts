@@ -18,10 +18,11 @@
 import { TRPCError } from "@trpc/server";
 import { desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { documents, documentVersions } from "../drizzle/schema";
+import { documents, documentVersions, users } from "../drizzle/schema";
 import { DEFAULT_DOCUMENT_TITLE, VERSION_LABELS, type TiptapJSON } from "../shared/collabDocs";
 import { protectedProcedure, router } from "./_core/trpc";
 import { getDb } from "./db";
+import { notifyUsers, sendNotification } from "./utils/notify";
 
 // ─── Validation helpers ──────────────────────────────────────────────────────
 
@@ -140,18 +141,50 @@ export const collabDocsRouter = router({
         label: z.string().trim().max(120).optional(),
       })
     )
-    .mutation(async ({ input }) => {
+    .mutation(async ({ ctx, input }) => {
       const db = await requireDb();
       await requireDocument(db, input.documentId);
+      const versionLabel = input.label || VERSION_LABELS.manual;
       const [version] = await db
         .insert(documentVersions)
         .values({
           documentId: input.documentId,
           title: input.title,
           content: input.content,
-          label: input.label || VERSION_LABELS.manual,
+          label: versionLabel,
         })
         .returning();
+
+      // Sample real-time notification integration:
+      // 1) Confirm snapshot to the author, and
+      // 2) Notify other institutional collaborators/officers with a deep link.
+      try {
+        const actorName = ctx.user.name || ctx.user.email || "A colleague";
+        const linkUrl = `/docs/${input.documentId}`;
+
+        await sendNotification({
+          db,
+          userId: ctx.user.id,
+          type: "document",
+          title: "Document Version Saved",
+          message: `Snapshot "${versionLabel}" saved for "${input.title}".`,
+          linkUrl,
+        });
+
+        const peers = await db.select({ id: users.id }).from(users).limit(50);
+        await notifyUsers({
+          db,
+          userIds: peers.map((u) => u.id),
+          excludeUserId: ctx.user.id,
+          type: "document",
+          title: "Document Snapshot Created",
+          message: `${actorName} saved version "${versionLabel}" on "${input.title}".`,
+          linkUrl,
+        });
+      } catch (err) {
+        console.warn("[collabDocs.createVersion] Non-blocking notification error:", err);
+      }
+
       return version;
     }),
 

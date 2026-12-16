@@ -130,7 +130,7 @@ function App() {
       >
         <AppearanceRuntime />
         <TooltipProvider>
-          <Toaster />
+          <Toaster position="bottom-right" richColors />
           <Router />
         </TooltipProvider>
       </ThemeProvider>

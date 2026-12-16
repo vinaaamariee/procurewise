@@ -2,6 +2,7 @@ import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { NotificationToastListener } from "@/components/NotificationToastListener";
 import { NotificationCenterDrawer } from "@/components/NotificationCenterDrawer";
+import { NotificationBell } from "@/components/NotificationBell";
 import { HelpSupportDialog } from "@/components/HelpSupportDialog";
 import {
   Dialog,
@@ -938,6 +939,9 @@ export default function DashboardLayout({
 
         {/* Right Section: Accessible Utility Triggers (All min-h-12 with Icon + Text) */}
         <div className="flex flex-wrap items-center gap-2.5">
+          {/* Real-Time Notification Bell (Supabase Realtime + Sonner Toasts) */}
+          <NotificationBell />
+
           {/* Alerts / Notifications Trigger */}
           <NotificationCenterDrawer triggerVariant="accessible" />
 
