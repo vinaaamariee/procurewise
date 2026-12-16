@@ -1710,7 +1710,7 @@ export async function transmitRfqToBac(
     title: `RFQ Package Transmitted to BAC (${transmittalNumber})`,
     body: `Procurement Officer transmitted retrieved RFQ quotations for PR ${pr?.prNumber ?? ""}. Ready for AOQ creation.`,
     entityType: "bac_transmittal",
-    entityId: transmittal?.id,
+    entityId: transmittal?.id ?? rfq.id,
   });
 
   return transmittal;

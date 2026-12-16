@@ -137,8 +137,8 @@ function registerStorageProxy(app2) {
 }
 
 // server/routers.ts
-import { TRPCError as TRPCError4 } from "@trpc/server";
-import { z as z2 } from "zod";
+import { TRPCError as TRPCError5 } from "@trpc/server";
+import { z as z3 } from "zod";
 
 // server/_core/systemRouter.ts
 import { z } from "zod";
@@ -341,7 +341,8 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { Pool } from "pg";
 
 // drizzle/schema.ts
-import { decimal, index, integer, json, pgSchema, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
+import { decimal, index, integer, json, jsonb, pgSchema, text, timestamp, uniqueIndex, uuid, varchar } from "drizzle-orm/pg-core";
 var procurewiseSchema = pgSchema("procurewise");
 var users = procurewiseSchema.table("users", {
   id: integer("id").generatedByDefaultAsIdentity().primaryKey(),
@@ -936,6 +937,30 @@ var formTemplates = procurewiseSchema.table("form_templates", {
   uniqueIndex("form_template_key_version_unique").on(table.templateKey, table.version),
   index("form_template_key_status_idx").on(table.templateKey, table.status)
 ]);
+var documents = procurewiseSchema.table("documents", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  title: text("title").default("Untitled Document").notNull(),
+  content: jsonb("content").$type(),
+  yjsState: text("yjsState"),
+  createdAt: timestamp("createdAt").defaultNow().notNull(),
+  updatedAt: timestamp("updatedAt").defaultNow().notNull()
+});
+var documentVersions = procurewiseSchema.table("document_versions", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  documentId: uuid("documentId").notNull().references(() => documents.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  content: jsonb("content").$type().notNull(),
+  label: text("label"),
+  createdAt: timestamp("createdAt").defaultNow().notNull()
+}, (table) => [
+  index("document_versions_document_created_idx").on(table.documentId, table.createdAt)
+]);
+var documentsRelations = relations(documents, ({ many }) => ({
+  versions: many(documentVersions)
+}));
+var documentVersionsRelations = relations(documentVersions, ({ one }) => ({
+  document: one(documents, { fields: [documentVersions.documentId], references: [documents.id] })
+}));
 
 // shared/procurementRules.ts
 var PROCUREMENT_ROLES = [
@@ -1115,12 +1140,12 @@ function detectItemCategory(text2) {
 function detectMixedCategories(items) {
   const catSet = /* @__PURE__ */ new Set();
   const classifications = items.map((item) => {
-    const desc2 = item.description || item.specification || item.itemDescription || item.itemName || item.name || "";
-    const cat = detectItemCategory(`${desc2} ${item.category || ""}`);
+    const desc3 = item.description || item.specification || item.itemDescription || item.itemName || item.name || "";
+    const cat = detectItemCategory(`${desc3} ${item.category || ""}`);
     if (cat) catSet.add(cat);
     const catObj = SECTION_5_1_1_CATEGORIES.find((c) => c.id === cat);
     return {
-      description: desc2,
+      description: desc3,
       categoryId: cat,
       categoryLabel: catObj ? catObj.label : "Unclassified / Other"
     };
@@ -3488,7 +3513,7 @@ async function transmitRfqToBac(input, user, options) {
     title: `RFQ Package Transmitted to BAC (${transmittalNumber})`,
     body: `Procurement Officer transmitted retrieved RFQ quotations for PR ${pr?.prNumber ?? ""}. Ready for AOQ creation.`,
     entityType: "bac_transmittal",
-    entityId: transmittal?.id
+    entityId: transmittal?.id ?? rfq.id
   });
   return transmittal;
 }
@@ -3798,20 +3823,73 @@ async function createProcurementDocument(input, user, options) {
   const putDocument = options?.putDocument ?? storagePut;
   const notifyUser = options?.notifyUser ?? createWorkflowNotification;
   const requesterId = await assertDocumentAccess(input.entityType, input.entityId, user, db);
+  if (input.replaceCategory) {
+    const isCategoryMatch = (docType, cat) => {
+      const dt = docType.toLowerCase();
+      const c = cat.toLowerCase();
+      if (c.includes("ppmp")) return dt.includes("ppmp");
+      if (c.includes("market") || c.includes("scoping")) return dt.includes("market") || dt.includes("scoping");
+      if (c.includes("canvass") || c.includes("abstract") || c.includes("preliminary")) return dt.includes("canvass") || dt.includes("abstract") || dt.includes("preliminary");
+      if (c.includes("corrected")) return dt.includes("corrected");
+      return dt === c;
+    };
+    const existingDocs = await db.select().from(procurementDocuments).where(
+      and(eq(procurementDocuments.entityType, input.entityType), eq(procurementDocuments.entityId, input.entityId))
+    );
+    const idsToDelete = existingDocs.filter((d) => isCategoryMatch(d.documentType, input.replaceCategory)).map((d) => d.id);
+    if (input.entityType === "purchase_request" && input.replaceCategory.toLowerCase().includes("ppmp")) {
+      const [pr] = await db.select().from(purchaseRequests).where(eq(purchaseRequests.id, input.entityId)).limit(1);
+      if (pr?.ppmpEntryId) {
+        const ppmpDocs = await db.select().from(procurementDocuments).where(
+          and(eq(procurementDocuments.entityType, "app_ppmp_entry"), eq(procurementDocuments.entityId, pr.ppmpEntryId))
+        );
+        ppmpDocs.forEach((d) => idsToDelete.push(d.id));
+      }
+    }
+    if (input.entityType === "purchase_request" && (input.replaceCategory.toLowerCase().includes("canvass") || input.replaceCategory.toLowerCase().includes("abstract"))) {
+      const [pc] = await db.select().from(preCanvasses).where(eq(preCanvasses.purchaseRequestId, input.entityId)).limit(1);
+      if (pc) {
+        const pcDocs = await db.select().from(procurementDocuments).where(
+          and(eq(procurementDocuments.entityType, "pre_canvass"), eq(procurementDocuments.entityId, pc.id))
+        );
+        pcDocs.forEach((d) => idsToDelete.push(d.id));
+      }
+    }
+    if (idsToDelete.length > 0) {
+      await db.delete(procurementDocuments).where(inArray(procurementDocuments.id, idsToDelete));
+    }
+  }
   const safeName = input.originalFileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 180) || "procurement-document";
   const { key, url } = await putDocument(`procurewise/${input.entityType}/${input.entityId}/${Date.now()}_${safeName}`, data, input.mimeType);
   await db.insert(procurementDocuments).values({ entityType: input.entityType, entityId: input.entityId, documentType: input.documentType.trim() || "Supporting document", originalFileName: safeName, mimeType: input.mimeType, storageKey: key, storageUrl: url, fileSize: data.length, uploadedById: user.id });
   const [document] = await db.select().from(procurementDocuments).where(eq(procurementDocuments.storageKey, key)).limit(1);
   if (!document) throw new Error("The document record could not be saved.");
-  await recordAudit({ entityType: input.entityType, entityId: input.entityId, action: "document_attached", performedById: user.id, performedByRole: normalizeProcurementRole(user.role), details: { documentType: document.documentType, fileName: safeName } });
+  await recordAudit({ entityType: input.entityType, entityId: input.entityId, action: "document_attached", performedById: user.id, performedByRole: normalizeProcurementRole(user.role), details: { documentType: document.documentType, fileName: safeName, replacedCategory: input.replaceCategory || null } });
   if (requesterId !== user.id) await notifyUser({ recipientUserId: requesterId, kind: "document", title: "A procurement document was attached", body: `${document.documentType}: ${safeName}`, entityType: input.entityType, entityId: input.entityId });
   return document;
 }
+async function deleteProcurementDocument(documentId, user, options) {
+  const db = options?.db ?? await requireDb();
+  const [doc] = await db.select().from(procurementDocuments).where(eq(procurementDocuments.id, documentId)).limit(1);
+  if (!doc) throw new Error("Document not found.");
+  await assertDocumentAccess(doc.entityType, doc.entityId, user, db);
+  await db.delete(procurementDocuments).where(eq(procurementDocuments.id, documentId));
+  const recordAudit = options?.recordAudit ?? writeAuditEvent;
+  await recordAudit({
+    entityType: doc.entityType,
+    entityId: doc.entityId,
+    action: "document_deleted",
+    performedById: user.id,
+    performedByRole: normalizeProcurementRole(user.role),
+    details: { documentType: doc.documentType, fileName: doc.originalFileName }
+  });
+  return { success: true };
+}
 async function listProcurementDocuments(user) {
   const db = await requireDb();
-  const documents = await db.select().from(procurementDocuments);
-  if (normalizeProcurementRole(user.role) !== "end_user") return documents;
-  const visible = await Promise.all(documents.map(async (document) => ({ document, requesterId: await getDocumentEntityRequesterId(document.entityType, document.entityId, db) })));
+  const documents2 = await db.select().from(procurementDocuments);
+  if (normalizeProcurementRole(user.role) !== "end_user") return documents2;
+  const visible = await Promise.all(documents2.map(async (document) => ({ document, requesterId: await getDocumentEntityRequesterId(document.entityType, document.entityId, db) })));
   return visible.filter(({ requesterId }) => requesterId === user.id).map(({ document }) => document);
 }
 async function listWorkflowCorrections(user) {
@@ -3985,24 +4063,39 @@ async function getPurchaseRequestDetail(purchaseRequestId, user) {
     ...linkedPreCanvass ? [and(eq(procurementDocuments.entityType, "pre_canvass"), eq(procurementDocuments.entityId, linkedPreCanvass.id))] : [],
     ...purchaseRequest.ppmpEntryId ? [and(eq(procurementDocuments.entityType, "app_ppmp_entry"), eq(procurementDocuments.entityId, purchaseRequest.ppmpEntryId))] : []
   ];
-  const documents = docConditions.length > 0 ? await db.select().from(procurementDocuments).where(or(...docConditions)) : [];
-  const uploadedPpmpDoc = documents.find((d) => d.documentType.toLowerCase().includes("ppmp")) || null;
-  const marketScopingDoc = documents.find(
+  const documents2 = docConditions.length > 0 ? await db.select().from(procurementDocuments).where(or(...docConditions)).orderBy(desc(procurementDocuments.id)) : [];
+  const uploadedPpmpDoc = documents2.find((d) => d.documentType.toLowerCase().includes("ppmp")) || null;
+  const marketScopingDoc = documents2.find(
     (d) => d.documentType.toLowerCase().includes("market") || d.documentType.toLowerCase().includes("scoping")
   ) || null;
-  const preCanvassDoc = documents.find(
+  const preCanvassDoc = documents2.find(
     (d) => d.documentType.toLowerCase().includes("abstract") || d.documentType.toLowerCase().includes("pre-canvass") || d.documentType.toLowerCase().includes("preliminary")
-  ) || documents.find((d) => d.entityType === "pre_canvass") || null;
+  ) || documents2.find((d) => d.entityType === "pre_canvass") || null;
   const corrections = await db.select().from(workflowCorrections).where(
     and(eq(workflowCorrections.entityType, "purchase_request"), eq(workflowCorrections.entityId, purchaseRequestId))
   );
+  const activeDocuments = [];
+  if (uploadedPpmpDoc) activeDocuments.push(uploadedPpmpDoc);
+  if (marketScopingDoc) activeDocuments.push(marketScopingDoc);
+  if (preCanvassDoc) activeDocuments.push(preCanvassDoc);
+  for (const doc of documents2) {
+    const dt = doc.documentType.toLowerCase();
+    const isPpmp = dt.includes("ppmp");
+    const isMarket = dt.includes("market") || dt.includes("scoping");
+    const isPreCanvass = dt.includes("abstract") || dt.includes("pre-canvass") || dt.includes("preliminary") || doc.entityType === "pre_canvass";
+    if (!isPpmp && !isMarket && !isPreCanvass) {
+      if (!activeDocuments.some((ad) => ad.id === doc.id)) {
+        activeDocuments.push(doc);
+      }
+    }
+  }
   return {
     purchaseRequest,
     items,
     linkedPpmp: linkedPpmp || null,
     preCanvass: linkedPreCanvass || null,
     preCanvassQuotes: mappedQuotes,
-    documents,
+    documents: activeDocuments,
     uploadedPpmpDoc,
     marketScopingDoc,
     preCanvassDoc,
@@ -4225,7 +4318,18 @@ async function returnPurchaseRequestForRevision(input, user, options) {
   }
   const [pr] = await db.select().from(purchaseRequests).where(eq(purchaseRequests.id, input.purchaseRequestId)).limit(1);
   if (!pr) throw new Error("Purchase Request not found.");
-  await db.update(purchaseRequests).set({ status: "returned", updatedAt: /* @__PURE__ */ new Date() }).where(eq(purchaseRequests.id, pr.id));
+  await db.update(purchaseRequests).set({ status: "returned", procurementReviewedById: null, updatedAt: /* @__PURE__ */ new Date() }).where(eq(purchaseRequests.id, pr.id));
+  await db.insert(purchaseRequestDecisions).values({
+    purchaseRequestId: pr.id,
+    decisionType: "returned",
+    fromStatus: pr.status,
+    toStatus: "returned",
+    reason: input.reason.trim(),
+    remarks: input.remarks?.trim() || null,
+    performedById: user.id,
+    performedByRole: actorRole,
+    createdAt: /* @__PURE__ */ new Date()
+  });
   await recordAudit({
     entityType: "purchase_request",
     entityId: pr.id,
@@ -4288,7 +4392,7 @@ async function listOfficerPrVerifications(user) {
     ...preCanvassIds.length > 0 ? [and(eq(procurementDocuments.entityType, "pre_canvass"), inArray(procurementDocuments.entityId, preCanvassIds))] : [],
     ...ppmpIds.length > 0 ? [and(eq(procurementDocuments.entityType, "app_ppmp_entry"), inArray(procurementDocuments.entityId, ppmpIds))] : []
   ];
-  const allDocs = docConditions.length > 0 ? await db.select().from(procurementDocuments).where(or(...docConditions)) : [];
+  const allDocs = docConditions.length > 0 ? await db.select().from(procurementDocuments).where(or(...docConditions)).orderBy(desc(procurementDocuments.id)) : [];
   const correctionConditions = [
     ...prIds.length > 0 ? [and(eq(workflowCorrections.entityType, "purchase_request"), inArray(workflowCorrections.entityId, prIds))] : [],
     ...preCanvassIds.length > 0 ? [and(eq(workflowCorrections.entityType, "pre_canvass"), inArray(workflowCorrections.entityId, preCanvassIds))] : []
@@ -4299,6 +4403,14 @@ async function listOfficerPrVerifications(user) {
   const requesterMap = new Map(requesters.map((u) => [u.id, u]));
   const allOffices = await db.select().from(offices);
   const officeMap = new Map(allOffices.map((o) => [o.id, o]));
+  const allDecisions = prIds.length > 0 ? await db.select().from(purchaseRequestDecisions).where(inArray(purchaseRequestDecisions.purchaseRequestId, prIds)) : [];
+  const resubmitAudits = prIds.length > 0 ? await db.select().from(auditTrails).where(
+    and(
+      eq(auditTrails.entityType, "purchase_request"),
+      inArray(auditTrails.entityId, prIds),
+      eq(auditTrails.action, "resubmitted")
+    )
+  ) : [];
   return allPrs.map((pr) => {
     const prItems = items.filter((item) => item.purchaseRequestId === pr.id);
     const linkedPpmp = ppmpEntries.find((e) => e.id === pr.ppmpEntryId) || null;
@@ -4316,7 +4428,22 @@ async function listOfficerPrVerifications(user) {
     ) || prDocuments.find(
       (d) => d.documentType.toLowerCase().includes("abstract") || d.documentType.toLowerCase().includes("pre-canvass") || d.documentType.toLowerCase().includes("preliminary")
     ) || preCanvassDocuments[0] || null;
-    const otherDocuments = allPackageDocuments.filter(
+    const activePackageDocuments = [];
+    if (uploadedPpmpDoc) activePackageDocuments.push(uploadedPpmpDoc);
+    if (marketScopingDoc) activePackageDocuments.push(marketScopingDoc);
+    if (preCanvassDoc) activePackageDocuments.push(preCanvassDoc);
+    for (const doc of allPackageDocuments) {
+      const dt = doc.documentType.toLowerCase();
+      const isPpmp = dt.includes("ppmp");
+      const isMarket = dt.includes("market") || dt.includes("scoping");
+      const isPreCanvass = dt.includes("abstract") || dt.includes("pre-canvass") || dt.includes("preliminary") || doc.entityType === "pre_canvass";
+      if (!isPpmp && !isMarket && !isPreCanvass) {
+        if (!activePackageDocuments.some((ad) => ad.id === doc.id)) {
+          activePackageDocuments.push(doc);
+        }
+      }
+    }
+    const otherDocuments = activePackageDocuments.filter(
       (d) => d !== uploadedPpmpDoc && d !== marketScopingDoc && d !== preCanvassDoc
     );
     const linkedQuotes = linkedPreCanvass ? quotes.filter((q) => q.preCanvassId === linkedPreCanvass.id).map((q) => ({
@@ -4327,6 +4454,13 @@ async function listOfficerPrVerifications(user) {
       (c) => c.entityType === "purchase_request" && c.entityId === pr.id || linkedPreCanvass && c.entityType === "pre_canvass" && c.entityId === linkedPreCanvass.id
     );
     const segregationAnalysis = detectMixedCategories(prItems);
+    const prDecisions = allDecisions.filter((d) => d.purchaseRequestId === pr.id);
+    const prResubmitDecisions = prDecisions.filter((d) => d.decisionType === "resubmitted");
+    const prResubmitAudits = resubmitAudits.filter((a) => a.entityId === pr.id);
+    const hasResubmitted = prResubmitDecisions.length > 0 || prResubmitAudits.length > 0;
+    const latestResubmitDecision = prResubmitDecisions.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())[0];
+    const isResubmitted = pr.status !== "returned" && hasResubmitted;
+    const resubmitRemarks = latestResubmitDecision?.remarks || latestResubmitDecision?.reason || prResubmitAudits[0]?.details?.remarks || null;
     return {
       purchaseRequest: pr,
       items: prItems,
@@ -4335,14 +4469,16 @@ async function listOfficerPrVerifications(user) {
       marketScopingDoc,
       preCanvassDoc,
       otherDocuments,
-      allDocuments: allPackageDocuments,
+      allDocuments: activePackageDocuments,
       linkedPreCanvass,
       linkedQuotes,
       corrections: prCorrections,
       requester: pr.requestedById ? requesterMap.get(pr.requestedById) || null : null,
       office: pr.officeId ? officeMap.get(pr.officeId) || null : null,
       segregationAnalysis,
-      isVerified: Boolean(pr.procurementReviewedById)
+      isVerified: Boolean(pr.procurementReviewedById),
+      isResubmitted,
+      resubmitRemarks
     };
   });
 }
@@ -4523,7 +4659,7 @@ async function resubmitPurchaseRequest(input, user, options) {
     throw new Error("Only Purchase Requests in returned status can be resubmitted.");
   }
   await db.update(workflowCorrections).set({ status: "resolved", resolvedAt: /* @__PURE__ */ new Date() }).where(and(eq(workflowCorrections.entityType, "purchase_request"), eq(workflowCorrections.entityId, pr.id), eq(workflowCorrections.status, "open")));
-  await db.update(purchaseRequests).set({ status: "procurement_review", submittedAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date() }).where(eq(purchaseRequests.id, pr.id));
+  await db.update(purchaseRequests).set({ status: "procurement_review", procurementReviewedById: null, submittedAt: /* @__PURE__ */ new Date(), updatedAt: /* @__PURE__ */ new Date() }).where(eq(purchaseRequests.id, pr.id));
   await db.insert(purchaseRequestDecisions).values({
     purchaseRequestId: pr.id,
     decisionType: "resubmitted",
@@ -5548,7 +5684,7 @@ async function getProcurementDashboard(user) {
   const pmrRows = poIds.length ? await db.select().from(pmrLogs).where(inArray(pmrLogs.purchaseOrderId, poIds)) : [];
   const auditRows = isEndUser ? (await listAuditTrails({}, user)).items : await db.select().from(auditTrails);
   const planRows = (isEndUser ? await db.select().from(appPpmpEntries).where(eq(appPpmpEntries.preparedById, user.id)) : await db.select().from(appPpmpEntries)).filter((record) => !archivedPpmpEntryIds.has(record.id));
-  const [documents, corrections, notifications] = await Promise.all([listProcurementDocuments(user), listWorkflowCorrections(user), listWorkflowNotifications(user)]);
+  const [documents2, corrections, notifications] = await Promise.all([listProcurementDocuments(user), listWorkflowCorrections(user), listWorkflowNotifications(user)]);
   const relatedPrs = prRows;
   const relatedItems = isEndUser ? prRows.length ? await db.select().from(purchaseRequestItems).where(inArray(purchaseRequestItems.purchaseRequestId, prRows.map((pr) => pr.id))) : [] : prRows.length ? await db.select().from(purchaseRequestItems).where(inArray(purchaseRequestItems.purchaseRequestId, prRows.map((pr) => pr.id))) : [];
   const closedPurchaseOrders = poRows.filter((po) => po.status === "closed");
@@ -5562,7 +5698,7 @@ async function getProcurementDashboard(user) {
     return totals;
   }, {});
   const topCommodities = Object.entries(commodityTotals).sort(([, a], [, b]) => b - a).slice(0, 5).map(([description, amount]) => ({ description, amount: amount.toFixed(2) }));
-  return { purchaseRequests: prRows, purchaseRequestItems: relatedItems, preCanvasses: preCanvassRows, preCanvassQuotes: preCanvassQuoteRows, abstractsOfCanvass: abstractOfCanvassRows, deliveryReceipts: deliveryRows, pmrLogs: pmrRows, rfqs: rfqRows, supplierQuotations: quotationRows, quotationAbstracts: abstractRows, purchaseOrders: poRows, auditEvents: auditRows, appPpmpEntries: planRows, documents, corrections, notifications, analytics: { averageCycleTimeDays: cycleTimes.length ? cycleTimes.reduce((sum, value) => sum + value, 0) / cycleTimes.length : null, topCommodities } };
+  return { purchaseRequests: prRows, purchaseRequestItems: relatedItems, preCanvasses: preCanvassRows, preCanvassQuotes: preCanvassQuoteRows, abstractsOfCanvass: abstractOfCanvassRows, deliveryReceipts: deliveryRows, pmrLogs: pmrRows, rfqs: rfqRows, supplierQuotations: quotationRows, quotationAbstracts: abstractRows, purchaseOrders: poRows, auditEvents: auditRows, appPpmpEntries: planRows, documents: documents2, corrections, notifications, analytics: { averageCycleTimeDays: cycleTimes.length ? cycleTimes.reduce((sum, value) => sum + value, 0) / cycleTimes.length : null, topCommodities } };
 }
 async function assignRfqNumber(input, user, options) {
   const db = options?.db ?? await requireDb();
@@ -6600,6 +6736,141 @@ async function resetPasswordDirect(email, newPassword) {
     message: "Password reset and account confirmed successfully! You can now sign in."
   };
 }
+
+// server/collabDocsRouter.ts
+import { TRPCError as TRPCError4 } from "@trpc/server";
+import { desc as desc2, eq as eq2, sql as sql2 } from "drizzle-orm";
+import { z as z2 } from "zod";
+
+// shared/collabDocs.ts
+var DEFAULT_DOCUMENT_TITLE = "Untitled Document";
+var VERSION_LABELS = {
+  manual: "Manual Save",
+  restoreBackup: "Backup before restore"
+};
+
+// server/collabDocsRouter.ts
+var tiptapJsonSchema = z2.object({ type: z2.literal("doc") }).passthrough().transform((value) => value);
+var documentIdSchema = z2.string().uuid("Invalid document link.");
+var titleSchema = z2.string().max(200, "Title must be 200 characters or fewer.").transform((value) => value.trim() || DEFAULT_DOCUMENT_TITLE);
+var yjsStateSchema = z2.string().max(20 * 1024 * 1024).regex(/^[A-Za-z0-9+/]*={0,2}$/, "Invalid Yjs state encoding.");
+async function requireDb2() {
+  const db = await getDb();
+  if (!db) {
+    throw new TRPCError4({ code: "INTERNAL_SERVER_ERROR", message: "The document database is not available right now." });
+  }
+  return db;
+}
+async function requireDocument(db, id) {
+  const [doc] = await db.select().from(documents).where(eq2(documents.id, id)).limit(1);
+  if (!doc) {
+    throw new TRPCError4({ code: "NOT_FOUND", message: "This document does not exist or was deleted." });
+  }
+  return doc;
+}
+var collabDocsRouter = router({
+  /** All documents, most recently edited first (for the /docs index page). */
+  list: protectedProcedure.query(async () => {
+    const db = await requireDb2();
+    return db.select({ id: documents.id, title: documents.title, createdAt: documents.createdAt, updatedAt: documents.updatedAt }).from(documents).orderBy(desc2(documents.updatedAt));
+  }),
+  /** Creates an empty document and returns its id so the client can navigate to it. */
+  create: protectedProcedure.input(z2.object({ title: titleSchema.optional() }).optional()).mutation(async ({ input }) => {
+    const db = await requireDb2();
+    const [created] = await db.insert(documents).values({ title: input?.title ?? DEFAULT_DOCUMENT_TITLE }).returning({ id: documents.id });
+    return created;
+  }),
+  /**
+   * One document and its version history (newest first).
+   * Equivalent to the Server Component fetch in `app/docs/[id]/page.tsx`.
+   */
+  get: protectedProcedure.input(z2.object({ id: documentIdSchema })).query(async ({ input }) => {
+    const db = await requireDb2();
+    const doc = await requireDocument(db, input.id);
+    const versions = await db.select().from(documentVersions).where(eq2(documentVersions.documentId, input.id)).orderBy(desc2(documentVersions.createdAt));
+    return { document: doc, versions };
+  }),
+  /**
+   * saveDocumentState: called by the debounced auto-save (2 s after typing
+   * stops). It persists both representations:
+   *   • content  – Tiptap JSON (for search, exports and previews)
+   *   • yjsState – base64 CRDT state, so the next load merges instead of
+   *                duplicating text
+   */
+  saveState: protectedProcedure.input(
+    z2.object({
+      id: documentIdSchema,
+      title: titleSchema.optional(),
+      content: tiptapJsonSchema.optional(),
+      yjsState: yjsStateSchema.optional()
+    })
+  ).mutation(async ({ input }) => {
+    const db = await requireDb2();
+    const [updated] = await db.update(documents).set({
+      ...input.title !== void 0 ? { title: input.title } : {},
+      ...input.content !== void 0 ? { content: input.content } : {},
+      ...input.yjsState !== void 0 ? { yjsState: input.yjsState } : {},
+      updatedAt: sql2`now()`
+    }).where(eq2(documents.id, input.id)).returning({ id: documents.id, title: documents.title, updatedAt: documents.updatedAt });
+    if (!updated) throw new TRPCError4({ code: "NOT_FOUND", message: "This document does not exist or was deleted." });
+    return updated;
+  }),
+  /** createDocumentVersion: adds a snapshot row (the "Save Version" button). */
+  createVersion: protectedProcedure.input(
+    z2.object({
+      documentId: documentIdSchema,
+      title: titleSchema,
+      content: tiptapJsonSchema,
+      label: z2.string().trim().max(120).optional()
+    })
+  ).mutation(async ({ input }) => {
+    const db = await requireDb2();
+    await requireDocument(db, input.documentId);
+    const [version] = await db.insert(documentVersions).values({
+      documentId: input.documentId,
+      title: input.title,
+      content: input.content,
+      label: input.label || VERSION_LABELS.manual
+    }).returning();
+    return version;
+  }),
+  /**
+   * restoreDocumentVersion:
+   *   1. Saves a backup snapshot of the *current* editor content first, so a
+   *      restore is never destructive.
+   *   2. Writes the selected version's content and title onto the document row.
+   *   3. Returns the version. The client then calls
+   *      `editor.commands.setContent(version.content)`, which goes through Yjs,
+   *      so every connected peer sees the rollback live.
+   *
+   * The backup and the overwrite run in one transaction, so they either both
+   * happen or neither does.
+   */
+  restoreVersion: protectedProcedure.input(
+    z2.object({
+      documentId: documentIdSchema,
+      versionId: z2.string().uuid(),
+      currentTitle: titleSchema,
+      currentContent: tiptapJsonSchema
+    })
+  ).mutation(async ({ input }) => {
+    const db = await requireDb2();
+    return db.transaction(async (tx) => {
+      const [target] = await tx.select().from(documentVersions).where(eq2(documentVersions.id, input.versionId)).limit(1);
+      if (!target || target.documentId !== input.documentId) {
+        throw new TRPCError4({ code: "NOT_FOUND", message: "That version no longer exists for this document." });
+      }
+      const [backup] = await tx.insert(documentVersions).values({
+        documentId: input.documentId,
+        title: input.currentTitle,
+        content: input.currentContent,
+        label: VERSION_LABELS.restoreBackup
+      }).returning();
+      await tx.update(documents).set({ title: target.title, content: target.content, updatedAt: sql2`now()` }).where(eq2(documents.id, input.documentId));
+      return { restored: target, backup };
+    });
+  })
+});
 
 // server/excelTemplateEngine.ts
 import ExcelJS from "exceljs";
@@ -7844,14 +8115,14 @@ function assertRole(userRole, permittedRoles) {
   if (userRole === "admin" || norm === "admin" || permittedRoles.includes(userRole) || permittedRoles.includes(norm) || allowsDecisionAccess) {
     return;
   }
-  throw new TRPCError4({ code: "FORBIDDEN", message: "This procurement action is not permitted for your assigned role." });
+  throw new TRPCError5({ code: "FORBIDDEN", message: "This procurement action is not permitted for your assigned role." });
 }
 var appRouter = router({
   system: systemRouter,
   auth: router({
     me: publicProcedure.query(({ ctx }) => {
       if (!ctx.user && ctx.authDiagnostic && ctx.authDiagnostic.code !== "MISSING_SESSION") {
-        throw new TRPCError4({
+        throw new TRPCError5({
           code: ctx.authDiagnostic.code === "TOKEN_REJECTED" ? "UNAUTHORIZED" : "INTERNAL_SERVER_ERROR",
           message: `[${ctx.authDiagnostic.code}] ${ctx.authDiagnostic.message}`
         });
@@ -7860,24 +8131,26 @@ var appRouter = router({
     }),
     logout: publicProcedure.mutation(() => ({ success: true })),
     register: publicProcedure.input(
-      z2.object({
-        email: z2.string().email(),
-        password: z2.string().min(6),
-        fullName: z2.string().min(2),
-        officeName: z2.string().optional()
+      z3.object({
+        email: z3.string().email(),
+        password: z3.string().min(6),
+        fullName: z3.string().min(2),
+        officeName: z3.string().optional()
       })
     ).mutation(async ({ input }) => registerEndUser(input)),
-    confirmUnconfirmedUser: publicProcedure.input(z2.object({ email: z2.string().email(), password: z2.string().min(6).optional() })).mutation(async ({ input }) => confirmUnconfirmedUser(input.email, input.password)),
-    resetPasswordDirect: publicProcedure.input(z2.object({ email: z2.string().email(), password: z2.string().min(6) })).mutation(async ({ input }) => resetPasswordDirect(input.email, input.password)),
-    updateMyOffice: protectedProcedure.input(z2.object({ officeName: z2.string().max(180) })).mutation(({ ctx, input }) => updateMyOffice(input.officeName, ctx.user))
+    confirmUnconfirmedUser: publicProcedure.input(z3.object({ email: z3.string().email(), password: z3.string().min(6).optional() })).mutation(async ({ input }) => confirmUnconfirmedUser(input.email, input.password)),
+    resetPasswordDirect: publicProcedure.input(z3.object({ email: z3.string().email(), password: z3.string().min(6) })).mutation(async ({ input }) => resetPasswordDirect(input.email, input.password)),
+    updateMyOffice: protectedProcedure.input(z3.object({ officeName: z3.string().max(180) })).mutation(({ ctx, input }) => updateMyOffice(input.officeName, ctx.user))
   }),
+  // Real-time collaborative documents (Tiptap + Yjs) with version history
+  collabDocs: collabDocsRouter,
   procurement: router({
     dashboard: protectedProcedure.query(({ ctx }) => getProcurementDashboard(ctx.user)),
     analytics: router({
       endUserPerformance: protectedProcedure.input(
-        z2.object({
-          source: z2.enum(["all", "live", "historical"]).optional(),
-          fiscalYear: z2.number().int().optional()
+        z3.object({
+          source: z3.enum(["all", "live", "historical"]).optional(),
+          fiscalYear: z3.number().int().optional()
         }).optional()
       ).query(({ ctx, input }) => {
         return getEndUserPerformanceAnalytics(input);
@@ -7892,31 +8165,31 @@ var appRouter = router({
         assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver", "admin"]);
         return getBudgetUtilization();
       }),
-      createOffice: protectedProcedure.input(z2.object({ code: z2.string().min(2).max(32), name: z2.string().min(3).max(160) })).mutation(({ ctx, input }) => {
+      createOffice: protectedProcedure.input(z3.object({ code: z3.string().min(2).max(32), name: z3.string().min(3).max(160) })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return createOffice(input, ctx.user);
       }),
-      createObjectOfExpenditure: protectedProcedure.input(z2.object({ code: z2.string().min(2).max(32), name: z2.string().min(3).max(180) })).mutation(({ ctx, input }) => {
+      createObjectOfExpenditure: protectedProcedure.input(z3.object({ code: z3.string().min(2).max(32), name: z3.string().min(3).max(180) })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return createObjectOfExpenditure(input, ctx.user);
       }),
-      createBudgetAllotment: protectedProcedure.input(z2.object({ officeId: z2.number().int().positive(), objectOfExpenditureId: z2.number().int().positive(), fiscalYear: z2.number().int().min(2020).max(2100), allottedAmount: z2.number().positive() })).mutation(({ ctx, input }) => {
+      createBudgetAllotment: protectedProcedure.input(z3.object({ officeId: z3.number().int().positive(), objectOfExpenditureId: z3.number().int().positive(), fiscalYear: z3.number().int().min(2020).max(2100), allottedAmount: z3.number().positive() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver", "admin"]);
         return createBudgetAllotment(input, ctx.user);
       }),
-      createSupplier: protectedProcedure.input(z2.object({ supplierCode: z2.string().min(2).max(40), companyName: z2.string().min(3).max(180), tin: z2.string().max(80).optional(), contactPerson: z2.string().max(140).optional(), email: z2.string().email().optional().or(z2.literal("")), phone: z2.string().max(80).optional(), address: z2.string().optional(), offerings: z2.string().optional(), philgepsRegistrationNumber: z2.string().max(120).optional(), philgepsRegistrationDate: z2.coerce.date().optional(), philgepsExpirationDate: z2.coerce.date().optional(), accreditationStatus: z2.enum(["pending", "accredited", "suspended"]) })).mutation(({ ctx, input }) => {
+      createSupplier: protectedProcedure.input(z3.object({ supplierCode: z3.string().min(2).max(40), companyName: z3.string().min(3).max(180), tin: z3.string().max(80).optional(), contactPerson: z3.string().max(140).optional(), email: z3.string().email().optional().or(z3.literal("")), phone: z3.string().max(80).optional(), address: z3.string().optional(), offerings: z3.string().optional(), philgepsRegistrationNumber: z3.string().max(120).optional(), philgepsRegistrationDate: z3.coerce.date().optional(), philgepsExpirationDate: z3.coerce.date().optional(), accreditationStatus: z3.enum(["pending", "accredited", "suspended"]) })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
         return createSupplier(input, ctx.user);
       }),
-      createAppPpmpEntry: protectedProcedure.input(z2.object({ fiscalYear: z2.number().int().min(2020).max(2100), officeId: z2.number().int().positive(), objectOfExpenditureId: z2.number().int().positive(), catalogItemId: z2.number().int().positive().optional(), description: z2.string().min(3), plannedAmount: z2.number().positive(), papCode: z2.string().max(80).optional(), projectTitle: z2.string().max(220).optional(), modeOfProcurement: z2.string().max(120).optional(), fundSource: z2.string().max(160).optional(), procurementSchedule: z2.string().max(1e3).optional(), remarks: z2.string().max(1e3).optional() })).mutation(({ ctx, input }) => {
+      createAppPpmpEntry: protectedProcedure.input(z3.object({ fiscalYear: z3.number().int().min(2020).max(2100), officeId: z3.number().int().positive(), objectOfExpenditureId: z3.number().int().positive(), catalogItemId: z3.number().int().positive().optional(), description: z3.string().min(3), plannedAmount: z3.number().positive(), papCode: z3.string().max(80).optional(), projectTitle: z3.string().max(220).optional(), modeOfProcurement: z3.string().max(120).optional(), fundSource: z3.string().max(160).optional(), procurementSchedule: z3.string().max(1e3).optional(), remarks: z3.string().max(1e3).optional() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["end_user", "admin"]);
         return createAppPpmpEntry(input, ctx.user);
       }),
-      createPurchaseRequestSignatory: protectedProcedure.input(z2.object({ fullName: z2.string().min(3).max(180), designation: z2.string().min(2).max(160), mayRequest: z2.boolean(), mayApprove: z2.boolean() }).refine((input) => input.mayRequest || input.mayApprove, { message: "Authorize the signatory to request or approve Purchase Requests." })).mutation(({ ctx, input }) => {
+      createPurchaseRequestSignatory: protectedProcedure.input(z3.object({ fullName: z3.string().min(3).max(180), designation: z3.string().min(2).max(160), mayRequest: z3.boolean(), mayApprove: z3.boolean() }).refine((input) => input.mayRequest || input.mayApprove, { message: "Authorize the signatory to request or approve Purchase Requests." })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return createPurchaseRequestSignatory(input, ctx.user);
       }),
-      updateSettings: protectedProcedure.input(z2.object({ entityName: z2.string().min(3).max(180), authorizedOfficialName: z2.string().max(180).optional(), authorizedOfficialDesignation: z2.string().max(160).optional(), chiefAccountantName: z2.string().max(180).optional(), defaultNoticeSignatory: z2.string().max(180).optional(), sessionTimeoutMinutes: z2.number().int().min(5).max(240).optional(), enableInAppNotifications: z2.boolean().optional(), notificationRefreshSeconds: z2.number().int().min(10).max(120).optional(), appearanceTheme: z2.enum(["light", "dark", "high_contrast"]).optional(), appearanceFont: z2.enum(["public_sans", "system", "serif", "mono", "humanist"]).optional(), appearanceFontScale: z2.enum(["90", "100", "110", "120"]).optional(), appearanceDensity: z2.enum(["compact", "comfortable", "spacious"]).optional(), appearanceAccent: z2.enum(["maroon", "teal", "blue", "forest"]).optional(), appearanceCorners: z2.enum(["sharp", "soft", "round"]).optional(), appearanceReducedMotion: z2.boolean().optional() })).mutation(({ ctx, input }) => {
+      updateSettings: protectedProcedure.input(z3.object({ entityName: z3.string().min(3).max(180), authorizedOfficialName: z3.string().max(180).optional(), authorizedOfficialDesignation: z3.string().max(160).optional(), chiefAccountantName: z3.string().max(180).optional(), defaultNoticeSignatory: z3.string().max(180).optional(), sessionTimeoutMinutes: z3.number().int().min(5).max(240).optional(), enableInAppNotifications: z3.boolean().optional(), notificationRefreshSeconds: z3.number().int().min(10).max(120).optional(), appearanceTheme: z3.enum(["light", "dark", "high_contrast"]).optional(), appearanceFont: z3.enum(["public_sans", "system", "serif", "mono", "humanist"]).optional(), appearanceFontScale: z3.enum(["90", "100", "110", "120"]).optional(), appearanceDensity: z3.enum(["compact", "comfortable", "spacious"]).optional(), appearanceAccent: z3.enum(["maroon", "teal", "blue", "forest"]).optional(), appearanceCorners: z3.enum(["sharp", "soft", "round"]).optional(), appearanceReducedMotion: z3.boolean().optional() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return updateProcurementSettings(input, ctx.user);
       }),
@@ -7932,11 +8205,11 @@ var appRouter = router({
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin", "procurement_officer"]);
         return listUserProfiles();
       }),
-      updateUserRole: protectedProcedure.input(z2.object({ userId: z2.number().int().positive(), role: z2.enum(["end_user", "procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "administrative_approver", "bac_secretariat", "bac", "hope", "budget_officer", "supplier_contractor", "admin"]) })).mutation(({ ctx, input }) => {
+      updateUserRole: protectedProcedure.input(z3.object({ userId: z3.number().int().positive(), role: z3.enum(["end_user", "procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "administrative_approver", "bac_secretariat", "bac", "hope", "budget_officer", "supplier_contractor", "admin"]) })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return updateUserProcurementRole(input.userId, input.role, ctx.user);
       }),
-      updateUserOffice: protectedProcedure.input(z2.object({ userId: z2.number().int().positive(), officeName: z2.string().max(180) })).mutation(({ ctx, input }) => {
+      updateUserOffice: protectedProcedure.input(z3.object({ userId: z3.number().int().positive(), officeName: z3.string().max(180) })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return updateUserOffice(input.userId, input.officeName, ctx.user);
       }),
@@ -7954,21 +8227,21 @@ var appRouter = router({
         };
       }),
       saveEmailSettings: protectedProcedure.input(
-        z2.object({
-          resendApiKey: z2.string().optional(),
-          brevoApiKey: z2.string().optional(),
-          smtpHost: z2.string().optional(),
-          smtpPort: z2.number().int().optional(),
-          smtpUser: z2.string().optional(),
-          smtpPass: z2.string().optional(),
-          smtpFrom: z2.string().optional()
+        z3.object({
+          resendApiKey: z3.string().optional(),
+          brevoApiKey: z3.string().optional(),
+          smtpHost: z3.string().optional(),
+          smtpPort: z3.number().int().optional(),
+          smtpUser: z3.string().optional(),
+          smtpPass: z3.string().optional(),
+          smtpFrom: z3.string().optional()
         })
       ).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         await updateSystemEmailSettings(input);
         return { success: true, message: "Outbound email configuration saved." };
       }),
-      sendTestEmail: protectedProcedure.input(z2.object({ recipientEmail: z2.string().email() })).mutation(async ({ input }) => {
+      sendTestEmail: protectedProcedure.input(z3.object({ recipientEmail: z3.string().email() })).mutation(async ({ input }) => {
         return sendTestWorkflowEmail(input.recipientEmail);
       })
     }),
@@ -7981,9 +8254,9 @@ var appRouter = router({
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin", "procurement_officer"]);
         return getBestValuePolicyHistory();
       }),
-      save: protectedProcedure.input(z2.object({
-        name: z2.string().min(3).max(180),
-        criteria: z2.array(z2.object({ criterionKey: z2.enum(BEST_VALUE_CRITERION_KEYS), weight: z2.number().min(0).max(100) })).length(BEST_VALUE_CRITERION_KEYS.length)
+      save: protectedProcedure.input(z3.object({
+        name: z3.string().min(3).max(180),
+        criteria: z3.array(z3.object({ criterionKey: z3.enum(BEST_VALUE_CRITERION_KEYS), weight: z3.number().min(0).max(100) })).length(BEST_VALUE_CRITERION_KEYS.length)
       })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return saveBestValuePolicy(input, ctx.user);
@@ -7991,32 +8264,32 @@ var appRouter = router({
     }),
     supplierTags: router({
       list: protectedProcedure.query(() => getSupplierTagData()),
-      create: protectedProcedure.input(z2.object({ name: z2.string().min(2).max(120), description: z2.string().max(320).optional() })).mutation(({ ctx, input }) => {
+      create: protectedProcedure.input(z3.object({ name: z3.string().min(2).max(120), description: z3.string().max(320).optional() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
         return createSupplierTag(input, ctx.user);
       }),
-      setForSupplier: protectedProcedure.input(z2.object({ supplierId: z2.number().int().positive(), tagIds: z2.array(z2.number().int().positive()).max(30) })).mutation(({ ctx, input }) => {
+      setForSupplier: protectedProcedure.input(z3.object({ supplierId: z3.number().int().positive(), tagIds: z3.array(z3.number().int().positive()).max(30) })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
         return setSupplierTags(input, ctx.user);
       })
     }),
     catalog: router({
-      list: protectedProcedure.input(z2.object({ search: z2.string().max(120).optional(), codeFamily: z2.string().regex(/^\d{2}$/).optional(), page: z2.number().int().positive().optional(), limit: z2.number().int().positive().max(100).optional() }).optional()).query(({ input }) => listProcurementCatalogItems(input)),
-      get: protectedProcedure.input(z2.object({ catalogItemId: z2.number().int().positive() })).query(({ input }) => getProcurementCatalogItem(input.catalogItemId)),
+      list: protectedProcedure.input(z3.object({ search: z3.string().max(120).optional(), codeFamily: z3.string().regex(/^\d{2}$/).optional(), page: z3.number().int().positive().optional(), limit: z3.number().int().positive().max(100).optional() }).optional()).query(({ input }) => listProcurementCatalogItems(input)),
+      get: protectedProcedure.input(z3.object({ catalogItemId: z3.number().int().positive() })).query(({ input }) => getProcurementCatalogItem(input.catalogItemId)),
       codeFamilies: protectedProcedure.query(() => listProcurementCatalogCodeFamilies()),
       favorites: protectedProcedure.query(({ ctx }) => listProcurementCatalogFavorites(ctx.user)),
       saved: protectedProcedure.query(({ ctx }) => listProcurementCatalogSavedItems(ctx.user)),
-      save: protectedProcedure.input(z2.object({ items: z2.array(z2.object({ catalogItemId: z2.number().int().positive(), quantity: z2.number().positive().max(1e6) })).max(500) })).mutation(({ ctx, input }) => replaceProcurementCatalogSavedItems(input, ctx.user)),
+      save: protectedProcedure.input(z3.object({ items: z3.array(z3.object({ catalogItemId: z3.number().int().positive(), quantity: z3.number().positive().max(1e6) })).max(500) })).mutation(({ ctx, input }) => replaceProcurementCatalogSavedItems(input, ctx.user)),
       clearSaved: protectedProcedure.mutation(({ ctx }) => clearProcurementCatalogSavedItems(ctx.user)),
-      setFavorite: protectedProcedure.input(z2.object({ catalogItemId: z2.number().int().positive(), isFavorite: z2.boolean() })).mutation(({ ctx, input }) => setProcurementCatalogFavorite(input, ctx.user)),
-      create: protectedProcedure.input(z2.object({
-        description: z2.string().min(2, "Item name must be at least 2 characters").max(300),
-        technicalSpecifications: z2.string().min(5, "Technical specifications must be at least 5 characters").max(2e3),
-        unit: z2.string().min(1, "Unit of measurement is required").max(40),
-        referencePrice: z2.number().positive("Unit price must be greater than zero"),
-        supplierId: z2.number().int().positive("A designated supplier must be selected"),
-        productCode: z2.string().max(80).optional(),
-        remarks: z2.string().max(1e3).optional()
+      setFavorite: protectedProcedure.input(z3.object({ catalogItemId: z3.number().int().positive(), isFavorite: z3.boolean() })).mutation(({ ctx, input }) => setProcurementCatalogFavorite(input, ctx.user)),
+      create: protectedProcedure.input(z3.object({
+        description: z3.string().min(2, "Item name must be at least 2 characters").max(300),
+        technicalSpecifications: z3.string().min(5, "Technical specifications must be at least 5 characters").max(2e3),
+        unit: z3.string().min(1, "Unit of measurement is required").max(40),
+        referencePrice: z3.number().positive("Unit price must be greater than zero"),
+        supplierId: z3.number().int().positive("A designated supplier must be selected"),
+        productCode: z3.string().max(80).optional(),
+        remarks: z3.string().max(1e3).optional()
       })).mutation(({ ctx, input }) => {
         const role = normalizeProcurementRole(ctx.user.role);
         assertRole(role, ["procurement_officer", "procurement_staff", "admin"]);
@@ -8028,59 +8301,59 @@ var appRouter = router({
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return listAdminTestRecordPackages();
       }),
-      archive: protectedProcedure.input(z2.object({ ppmpEntryId: z2.number().int().positive(), reason: z2.string().min(12).max(1e3) })).mutation(({ ctx, input }) => {
+      archive: protectedProcedure.input(z3.object({ ppmpEntryId: z3.number().int().positive(), reason: z3.string().min(12).max(1e3) })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return archiveTestRecordPackage(input, ctx.user);
       }),
-      cleanup: protectedProcedure.input(z2.object({ ppmpEntryId: z2.number().int().positive() })).mutation(({ ctx, input }) => {
+      cleanup: protectedProcedure.input(z3.object({ ppmpEntryId: z3.number().int().positive() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return cleanupArchivedTestRecordPackage(input.ppmpEntryId, ctx.user);
       })
     }),
     purchaseRequests: router({
       list: protectedProcedure.query(({ ctx }) => listPurchaseRequests(ctx.user)),
-      detail: protectedProcedure.input(z2.object({ purchaseRequestId: z2.number().int().positive() })).query(({ ctx, input }) => getPurchaseRequestDetail(input.purchaseRequestId, ctx.user)),
+      detail: protectedProcedure.input(z3.object({ purchaseRequestId: z3.number().int().positive() })).query(({ ctx, input }) => getPurchaseRequestDetail(input.purchaseRequestId, ctx.user)),
       signatories: protectedProcedure.query(() => listPurchaseRequestSignatories()),
-      create: protectedProcedure.input(z2.object({
-        purpose: z2.string().trim().min(10, "Purpose must be at least 10 characters"),
-        category: z2.string().max(120).optional(),
-        ppmpFileName: z2.string().max(255).optional(),
-        fundSource: z2.string().max(160).optional(),
-        fundCluster: z2.string().max(80).optional(),
-        responsibilityCenterCode: z2.string().max(80).optional(),
-        requesterDesignation: z2.string().max(160).optional(),
-        requestedSignatoryId: z2.number().int().positive().optional(),
-        approvedSignatoryId: z2.number().int().positive().optional(),
-        ppmpEntryId: z2.number().int().positive().optional(),
-        officeId: z2.number().int().positive("Requesting Department/Office is required"),
-        objectOfExpenditureId: z2.number().int().positive("Object of Expenditure is required"),
-        items: z2.array(z2.object({
-          catalogItemId: z2.number().int().positive().optional(),
-          stockPropertyNo: z2.string().max(80).optional(),
-          description: z2.string().trim().min(2, "Item description must be at least 2 characters"),
-          specification: z2.string().optional(),
-          quantity: z2.number().positive("Quantity must be greater than 0"),
-          unit: z2.string().trim().min(1, "Unit of measurement is required (e.g. pc, box, set, unit, lot)"),
-          estimatedUnitCost: z2.number().positive("Estimated unit cost must be greater than \u20B10.00")
+      create: protectedProcedure.input(z3.object({
+        purpose: z3.string().trim().min(10, "Purpose must be at least 10 characters"),
+        category: z3.string().max(120).optional(),
+        ppmpFileName: z3.string().max(255).optional(),
+        fundSource: z3.string().max(160).optional(),
+        fundCluster: z3.string().max(80).optional(),
+        responsibilityCenterCode: z3.string().max(80).optional(),
+        requesterDesignation: z3.string().max(160).optional(),
+        requestedSignatoryId: z3.number().int().positive().optional(),
+        approvedSignatoryId: z3.number().int().positive().optional(),
+        ppmpEntryId: z3.number().int().positive().optional(),
+        officeId: z3.number().int().positive("Requesting Department/Office is required"),
+        objectOfExpenditureId: z3.number().int().positive("Object of Expenditure is required"),
+        items: z3.array(z3.object({
+          catalogItemId: z3.number().int().positive().optional(),
+          stockPropertyNo: z3.string().max(80).optional(),
+          description: z3.string().trim().min(2, "Item description must be at least 2 characters"),
+          specification: z3.string().optional(),
+          quantity: z3.number().positive("Quantity must be greater than 0"),
+          unit: z3.string().trim().min(1, "Unit of measurement is required (e.g. pc, box, set, unit, lot)"),
+          estimatedUnitCost: z3.number().positive("Estimated unit cost must be greater than \u20B10.00")
         })).min(1, "At least one line item is required")
       })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["end_user"]);
         return createPurchaseRequest(input, ctx.user);
       }),
-      advance: protectedProcedure.input(z2.object({ purchaseRequestId: z2.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      advance: protectedProcedure.input(z3.object({ purchaseRequestId: z3.number().int().positive() })).mutation(async ({ ctx, input }) => {
         const role = normalizeProcurementRole(ctx.user.role);
         const records = await listPurchaseRequests(role === "end_user" ? ctx.user : { ...ctx.user, role: "admin" });
         const pr = records.find((record) => record.id === input.purchaseRequestId);
-        if (!pr) throw new TRPCError4({ code: "NOT_FOUND", message: "Purchase Request not found." });
-        if (role === "end_user" && pr.requestedById !== ctx.user.id) throw new TRPCError4({ code: "FORBIDDEN", message: "End-Users may act only on their own Purchase Requests." });
+        if (!pr) throw new TRPCError5({ code: "NOT_FOUND", message: "Purchase Request not found." });
+        if (role === "end_user" && pr.requestedById !== ctx.user.id) throw new TRPCError5({ code: "FORBIDDEN", message: "End-Users may act only on their own Purchase Requests." });
         const nextStatus = getNextPrStatus(pr.status, role);
-        if (!nextStatus) throw new TRPCError4({ code: "CONFLICT", message: "The Purchase Request cannot advance at your role or its current workflow stage." });
+        if (!nextStatus) throw new TRPCError5({ code: "CONFLICT", message: "The Purchase Request cannot advance at your role or its current workflow stage." });
         return advancePurchaseRequest({ purchaseRequestId: pr.id, nextStatus }, ctx.user);
       }),
-      reject: protectedProcedure.input(z2.object({
-        purchaseRequestId: z2.number().int().positive(),
-        reason: z2.string().min(10, "Reason must be at least 10 characters.").max(1e3),
-        remarks: z2.string().max(1e3).optional()
+      reject: protectedProcedure.input(z3.object({
+        purchaseRequestId: z3.number().int().positive(),
+        reason: z3.string().min(10, "Reason must be at least 10 characters.").max(1e3),
+        remarks: z3.string().max(1e3).optional()
       })).mutation(async ({ ctx, input }) => {
         const role = normalizeProcurementRole(ctx.user.role);
         assertRole(role, ["procurement_officer", "administrative_approver", "admin"]);
@@ -8088,10 +8361,10 @@ var appRouter = router({
         void publishProcurementRealtimeUpdate("purchase_request");
         return result;
       }),
-      returnForCorrection: protectedProcedure.input(z2.object({
-        purchaseRequestId: z2.number().int().positive(),
-        reason: z2.string().min(10, "Reason must be at least 10 characters.").max(1e3),
-        remarks: z2.string().max(1e3).optional()
+      returnForCorrection: protectedProcedure.input(z3.object({
+        purchaseRequestId: z3.number().int().positive(),
+        reason: z3.string().min(10, "Reason must be at least 10 characters.").max(1e3),
+        remarks: z3.string().max(1e3).optional()
       })).mutation(async ({ ctx, input }) => {
         const role = normalizeProcurementRole(ctx.user.role);
         assertRole(role, ["procurement_officer", "administrative_approver", "admin"]);
@@ -8099,17 +8372,17 @@ var appRouter = router({
         void publishProcurementRealtimeUpdate("purchase_request");
         return result;
       }),
-      resubmit: protectedProcedure.input(z2.object({
-        purchaseRequestId: z2.number().int().positive(),
-        remarks: z2.string().max(1e3).optional()
+      resubmit: protectedProcedure.input(z3.object({
+        purchaseRequestId: z3.number().int().positive(),
+        remarks: z3.string().max(1e3).optional()
       })).mutation(async ({ ctx, input }) => {
         const result = await resubmitPurchaseRequest(input, ctx.user);
         void publishProcurementRealtimeUpdate("purchase_request");
         return result;
       }),
-      assignOfficer: protectedProcedure.input(z2.object({
-        purchaseRequestId: z2.number().int().positive(),
-        officerId: z2.number().int().positive()
+      assignOfficer: protectedProcedure.input(z3.object({
+        purchaseRequestId: z3.number().int().positive(),
+        officerId: z3.number().int().positive()
       })).mutation(async ({ ctx, input }) => {
         const role = normalizeProcurementRole(ctx.user.role);
         assertRole(role, ["procurement_officer", "admin"]);
@@ -8117,15 +8390,15 @@ var appRouter = router({
         void publishProcurementRealtimeUpdate("purchase_request");
         return result;
       }),
-      history: protectedProcedure.input(z2.object({
-        purchaseRequestId: z2.number().int().positive()
+      history: protectedProcedure.input(z3.object({
+        purchaseRequestId: z3.number().int().positive()
       })).query(({ ctx, input }) => getPurchaseRequestHistory(input.purchaseRequestId, ctx.user)),
-      pmrStatus: protectedProcedure.input(z2.object({
-        purchaseRequestId: z2.number().int().positive()
+      pmrStatus: protectedProcedure.input(z3.object({
+        purchaseRequestId: z3.number().int().positive()
       })).query(({ input }) => getPmrStatus(input.purchaseRequestId)),
-      verifyPackage: protectedProcedure.input(z2.object({
-        purchaseRequestId: z2.number().int().positive(),
-        categorySegregationVerified: z2.boolean().optional()
+      verifyPackage: protectedProcedure.input(z3.object({
+        purchaseRequestId: z3.number().int().positive(),
+        categorySegregationVerified: z3.boolean().optional()
       })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
         const result = await verifyPurchaseRequestPackage(input.purchaseRequestId, ctx.user, { categorySegregationVerified: input.categorySegregationVerified });
@@ -8133,20 +8406,20 @@ var appRouter = router({
         void publishProcurementRealtimeUpdate("pre_canvass");
         return result;
       }),
-      returnForRevision: protectedProcedure.input(z2.object({
-        purchaseRequestId: z2.number().int().positive(),
-        reason: z2.string().min(5).max(1e3),
-        remarks: z2.string().max(1e3).optional()
+      returnForRevision: protectedProcedure.input(z3.object({
+        purchaseRequestId: z3.number().int().positive(),
+        reason: z3.string().min(5).max(1e3),
+        remarks: z3.string().max(1e3).optional()
       })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
         const result = await returnPurchaseRequestForRevision(input, ctx.user);
         void publishProcurementRealtimeUpdate("purchase_request");
         return result;
       }),
-      recordPmr: protectedProcedure.input(z2.object({
-        purchaseRequestId: z2.number().int().positive(),
-        pmrReferenceNumber: z2.string().max(80).optional(),
-        remarks: z2.string().max(1e3).optional()
+      recordPmr: protectedProcedure.input(z3.object({
+        purchaseRequestId: z3.number().int().positive(),
+        pmrReferenceNumber: z3.string().max(80).optional(),
+        remarks: z3.string().max(1e3).optional()
       })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_staff", "admin"]);
         const result = await recordPurchaseRequestToPmr({
@@ -8159,56 +8432,56 @@ var appRouter = router({
       })
     }),
     preCanvasses: router({
-      create: protectedProcedure.input(z2.object({ purchaseRequestId: z2.number().int().positive(), approvedBudget: z2.number().positive().optional(), quotationDeadline: z2.coerce.date().optional(), deliveryPeriodDays: z2.number().int().positive().max(365).optional(), priceEvaluationMode: z2.enum(["lot_basis", "per_item"]).optional() })).mutation(async ({ ctx, input }) => {
-        assertRole(normalizeProcurementRole(ctx.user.role), ["end_user", "procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "admin"]);
+      create: protectedProcedure.input(z3.object({ purchaseRequestId: z3.number().int().positive(), approvedBudget: z3.number().positive().optional(), quotationDeadline: z3.coerce.date().optional(), deliveryPeriodDays: z3.number().int().positive().max(365).optional(), priceEvaluationMode: z3.enum(["lot_basis", "per_item"]).optional() })).mutation(async ({ ctx, input }) => {
+        assertRole(normalizeProcurementRole(ctx.user.role), ["end_user"]);
         const result = await createPreCanvass(input, ctx.user);
         void publishProcurementRealtimeUpdate("pre_canvass");
         return result;
       }),
-      addQuote: protectedProcedure.input(z2.object({ preCanvassId: z2.number().int().positive(), supplierId: z2.number().int().positive(), totalPrice: z2.number().positive(), deliveryDays: z2.number().int().nonnegative(), isCompliant: z2.boolean(), quotationReference: z2.string().max(80).optional(), supplierRepresentative: z2.string().max(160).optional(), acknowledgedAt: z2.coerce.date().optional(), receivedBy: z2.string().max(160).optional(), notes: z2.string().optional() })).mutation(async ({ ctx, input }) => {
+      addQuote: protectedProcedure.input(z3.object({ preCanvassId: z3.number().int().positive(), supplierId: z3.number().int().positive(), totalPrice: z3.number().positive(), deliveryDays: z3.number().int().nonnegative(), isCompliant: z3.boolean(), quotationReference: z3.string().max(80).optional(), supplierRepresentative: z3.string().max(160).optional(), acknowledgedAt: z3.coerce.date().optional(), receivedBy: z3.string().max(160).optional(), notes: z3.string().optional() })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["end_user", "procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "admin"]);
         const result = await addPreCanvassQuote(input, ctx.user);
         void publishProcurementRealtimeUpdate("pre_canvass");
         return result;
       }),
-      deleteQuote: protectedProcedure.input(z2.object({ quoteId: z2.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      deleteQuote: protectedProcedure.input(z3.object({ quoteId: z3.number().int().positive() })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["end_user", "procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "admin"]);
         const result = await deletePreCanvassQuote(input.quoteId, ctx.user);
         void publishProcurementRealtimeUpdate("pre_canvass");
         return result;
       }),
-      submit: protectedProcedure.input(z2.object({ preCanvassId: z2.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      submit: protectedProcedure.input(z3.object({ preCanvassId: z3.number().int().positive() })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["end_user", "procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "admin"]);
         const result = await submitPreCanvass(input.preCanvassId, ctx.user);
         await recordPreCanvassResubmission(input.preCanvassId, ctx.user);
         void publishProcurementRealtimeUpdate("pre_canvass");
         return result;
       }),
-      requestCorrection: protectedProcedure.input(z2.object({ preCanvassId: z2.number().int().positive(), reason: z2.string().min(10).max(1e3) })).mutation(async ({ ctx, input }) => {
+      requestCorrection: protectedProcedure.input(z3.object({ preCanvassId: z3.number().int().positive(), reason: z3.string().min(10).max(1e3) })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer"]);
         const result = await requestPreCanvassCorrection(input, ctx.user);
         void publishProcurementRealtimeUpdate("pre_canvass");
         return result;
       }),
-      reject: protectedProcedure.input(z2.object({ preCanvassId: z2.number().int().positive(), reason: z2.string().min(10).max(2e3), remarks: z2.string().max(2e3).optional() })).mutation(async ({ ctx, input }) => {
+      reject: protectedProcedure.input(z3.object({ preCanvassId: z3.number().int().positive(), reason: z3.string().min(10).max(2e3), remarks: z3.string().max(2e3).optional() })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "administrative_approver", "admin"]);
         const result = await rejectPreCanvass(input, ctx.user);
         void publishProcurementRealtimeUpdate("pre_canvass");
         return result;
       }),
-      returnAbstract: protectedProcedure.input(z2.object({ preCanvassId: z2.number().int().positive(), reason: z2.string().min(10).max(1e3) })).mutation(async ({ ctx, input }) => {
+      returnAbstract: protectedProcedure.input(z3.object({ preCanvassId: z3.number().int().positive(), reason: z3.string().min(10).max(1e3) })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver"]);
         const result = await requestAbstractCorrection(input, ctx.user);
         void publishProcurementRealtimeUpdate("abstract_of_canvass");
         return result;
       }),
-      resubmitAbstract: protectedProcedure.input(z2.object({ preCanvassId: z2.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      resubmitAbstract: protectedProcedure.input(z3.object({ preCanvassId: z3.number().int().positive() })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer"]);
         const result = await resubmitAbstract(input.preCanvassId, ctx.user);
         void publishProcurementRealtimeUpdate("abstract_of_canvass");
         return result;
       }),
-      createAbstract: protectedProcedure.input(z2.object({ preCanvassId: z2.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      createAbstract: protectedProcedure.input(z3.object({ preCanvassId: z3.number().int().positive() })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_staff", "administrative_approver", "admin", "bac", "bac_secretariat"]);
         const result = await createAbstractOfCanvass(input.preCanvassId, ctx.user);
         await notifyRoles(["administrative_approver"], { kind: "action_required", title: "Official Abstract awaiting BAC/HoPE decision", body: "Procurement Staff/BAC final canvass validation is complete and the official Abstract of Quotations is ready for BAC/HoPE review.", entityType: "pre_canvass", entityId: input.preCanvassId });
@@ -8216,7 +8489,7 @@ var appRouter = router({
         void publishProcurementRealtimeUpdate("abstract_of_canvass");
         return result;
       }),
-      decideAbstract: protectedProcedure.input(z2.object({ preCanvassId: z2.number().int().positive(), decision: z2.enum(["approved", "rejected"]), remarks: z2.string().max(1e3).optional() })).mutation(async ({ ctx, input }) => {
+      decideAbstract: protectedProcedure.input(z3.object({ preCanvassId: z3.number().int().positive(), decision: z3.enum(["approved", "rejected"]), remarks: z3.string().max(1e3).optional() })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver", "bac", "bac_secretariat", "hope", "admin"]);
         const result = await decideAbstractOfCanvass(input, ctx.user);
         await notifyRoles(["procurement_officer"], { kind: "status_change", title: `Official Abstract ${input.decision}`, body: input.remarks || "BAC/HoPE recorded a decision on the official Abstract of Quotations.", entityType: "pre_canvass", entityId: input.preCanvassId });
@@ -8224,53 +8497,64 @@ var appRouter = router({
         void publishProcurementRealtimeUpdate("abstract_of_canvass");
         return result;
       }),
-      issuePurchaseOrder: protectedProcedure.input(z2.object({ preCanvassId: z2.number().int().positive() })).mutation(async ({ ctx, input }) => {
+      issuePurchaseOrder: protectedProcedure.input(z3.object({ preCanvassId: z3.number().int().positive() })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]);
         const result = await createPurchaseOrderFromPreCanvass(input.preCanvassId, ctx.user);
         await notifyRoles(["budget_officer", "hope", "admin"], { kind: "action_required", title: `Purchase Order Prepared (${result.poNumber})`, body: "An approved Abstract of Canvass is ready for Budget Officer certification and HoPE contract signing before release.", entityType: "purchase_order", entityId: result.id });
         void publishProcurementRealtimeUpdate("purchase_order");
         return result;
       }),
-      returnPurchaseOrder: protectedProcedure.input(z2.object({ purchaseOrderId: z2.number().int().positive(), reason: z2.string().min(10).max(1e3) })).mutation(({ ctx, input }) => {
+      returnPurchaseOrder: protectedProcedure.input(z3.object({ purchaseOrderId: z3.number().int().positive(), reason: z3.string().min(10).max(1e3) })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver"]);
         return requestPurchaseOrderCorrection(input, ctx.user);
       }),
-      reissuePurchaseOrder: protectedProcedure.input(z2.object({ purchaseOrderId: z2.number().int().positive() })).mutation(({ ctx, input }) => {
+      reissuePurchaseOrder: protectedProcedure.input(z3.object({ purchaseOrderId: z3.number().int().positive() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer"]);
         return resubmitPurchaseOrder(input.purchaseOrderId, ctx.user);
       }),
-      calculateMcdm: protectedProcedure.input(z2.object({ preCanvassId: z2.number().int().positive() })).mutation(({ ctx, input }) => {
+      calculateMcdm: protectedProcedure.input(z3.object({ preCanvassId: z3.number().int().positive() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "bac", "bac_secretariat", "admin"]);
         return createMcdmRecommendation(input.preCanvassId, ctx.user);
       }),
-      createRfqFromMcdm: protectedProcedure.input(z2.object({ preCanvassId: z2.number().int().positive() })).mutation(({ ctx, input }) => {
+      createRfqFromMcdm: protectedProcedure.input(z3.object({ preCanvassId: z3.number().int().positive() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]);
         return createRfqFromPreCanvass(input.preCanvassId, ctx.user);
       }),
-      recordDelivery: protectedProcedure.input(z2.object({ purchaseOrderId: z2.number().int().positive(), receiptNumber: z2.string().min(3).max(40), receivedByName: z2.string().max(180).optional(), deliveryStatus: z2.enum(["complete", "partial"]).optional(), signatureReference: z2.string().max(1e3).optional(), remarks: z2.string().max(1e3).optional() })).mutation(({ ctx, input }) => {
+      recordDelivery: protectedProcedure.input(z3.object({ purchaseOrderId: z3.number().int().positive(), receiptNumber: z3.string().min(3).max(40), receivedByName: z3.string().max(180).optional(), deliveryStatus: z3.enum(["complete", "partial"]).optional(), signatureReference: z3.string().max(1e3).optional(), remarks: z3.string().max(1e3).optional() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer"]);
         return recordDelivery(input, ctx.user);
       }),
-      logPmr: protectedProcedure.input(z2.object({ purchaseOrderId: z2.number().int().positive(), pmrNumber: z2.string().min(3).max(40), remarks: z2.string().max(1e3).optional() })).mutation(({ ctx, input }) => {
+      logPmr: protectedProcedure.input(z3.object({ purchaseOrderId: z3.number().int().positive(), pmrNumber: z3.string().min(3).max(40), remarks: z3.string().max(1e3).optional() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]);
         return logPmr(input, ctx.user);
       })
     }),
     documents: router({
-      attach: protectedProcedure.input(z2.object({ entityType: z2.enum(["app_ppmp_entry", "purchase_request", "pre_canvass", "pre_canvass_quote", "abstract_of_canvass", "purchase_order", "delivery_receipt", "pmr_log"]), entityId: z2.number().int().positive(), documentType: z2.string().min(2).max(80), originalFileName: z2.string().min(1).max(255), mimeType: z2.string().min(3).max(120), dataBase64: z2.string().min(4).max(14e6) })).mutation(({ ctx, input }) => createProcurementDocument(input, ctx.user))
+      attach: protectedProcedure.input(z3.object({
+        entityType: z3.enum(["app_ppmp_entry", "purchase_request", "pre_canvass", "pre_canvass_quote", "abstract_of_canvass", "purchase_order", "delivery_receipt", "pmr_log"]),
+        entityId: z3.number().int().positive(),
+        documentType: z3.string().min(2).max(80),
+        originalFileName: z3.string().min(1).max(255),
+        mimeType: z3.string().min(3).max(120),
+        dataBase64: z3.string().min(4).max(14e6),
+        replaceCategory: z3.string().max(80).optional()
+      })).mutation(({ ctx, input }) => createProcurementDocument(input, ctx.user)),
+      delete: protectedProcedure.input(z3.object({
+        documentId: z3.number().int().positive()
+      })).mutation(({ ctx, input }) => deleteProcurementDocument(input.documentId, ctx.user))
     }),
     notifications: router({
       list: protectedProcedure.query(({ ctx }) => listWorkflowNotifications(ctx.user)),
-      markRead: protectedProcedure.input(z2.object({ notificationId: z2.number().int().positive() })).mutation(({ ctx, input }) => markWorkflowNotificationRead(input.notificationId, ctx.user))
+      markRead: protectedProcedure.input(z3.object({ notificationId: z3.number().int().positive() })).mutation(({ ctx, input }) => markWorkflowNotificationRead(input.notificationId, ctx.user))
     }),
     rfqs: router({
-      createFromPurchaseRequest: protectedProcedure.input(z2.object({ purchaseRequestId: z2.number().int().positive() })).mutation(({ ctx, input }) => {
+      createFromPurchaseRequest: protectedProcedure.input(z3.object({ purchaseRequestId: z3.number().int().positive() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_staff", "admin"]);
         return createRfqFromPurchaseRequest(input.purchaseRequestId, ctx.user);
       }),
-      importPreCanvassQuotes: protectedProcedure.input(z2.object({
-        rfqId: z2.number().int().positive(),
-        overwrite: z2.boolean().optional()
+      importPreCanvassQuotes: protectedProcedure.input(z3.object({
+        rfqId: z3.number().int().positive(),
+        overwrite: z3.boolean().optional()
       })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), [
           "procurement_staff",
@@ -8283,30 +8567,30 @@ var appRouter = router({
         void publishProcurementRealtimeUpdate("rfq");
         return result;
       }),
-      addQuotation: protectedProcedure.input(z2.object({ rfqId: z2.number().int().positive(), supplierId: z2.number().int().positive(), totalPrice: z2.number().positive(), deliveryDays: z2.number().int().nonnegative(), isCompliant: z2.boolean(), notes: z2.string().optional() })).mutation(({ ctx, input }) => {
+      addQuotation: protectedProcedure.input(z3.object({ rfqId: z3.number().int().positive(), supplierId: z3.number().int().positive(), totalPrice: z3.number().positive(), deliveryDays: z3.number().int().nonnegative(), isCompliant: z3.boolean(), notes: z3.string().optional() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "bac", "bac_secretariat", "admin"]);
         return addSupplierQuotation(input, ctx.user);
       }),
-      generateAbstract: protectedProcedure.input(z2.object({
-        rfqId: z2.number().int().positive(),
-        openingLocation: z2.string().optional(),
-        openingDate: z2.coerce.date().optional(),
-        chairpersonName: z2.string().optional(),
-        recommendedSupplierId: z2.number().int().positive().optional(),
-        recommendationReason: z2.string().optional()
+      generateAbstract: protectedProcedure.input(z3.object({
+        rfqId: z3.number().int().positive(),
+        openingLocation: z3.string().optional(),
+        openingDate: z3.coerce.date().optional(),
+        chairpersonName: z3.string().optional(),
+        recommendedSupplierId: z3.number().int().positive().optional(),
+        recommendationReason: z3.string().optional()
       })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["bac", "bac_secretariat", "procurement_staff", "administrative_approver", "admin"]);
         const result = await createQuotationAbstract(input, ctx.user);
         void publishProcurementRealtimeUpdate("rfq");
         return result;
       }),
-      approveAbstract: protectedProcedure.input(z2.object({
-        rfqId: z2.number().int().positive(),
-        resolutionNumber: z2.string().optional(),
-        winningSupplierId: z2.number().int().positive().optional(),
-        winningSupplierName: z2.string().optional(),
-        awardedAmount: z2.number().positive().optional(),
-        remarks: z2.string().optional()
+      approveAbstract: protectedProcedure.input(z3.object({
+        rfqId: z3.number().int().positive(),
+        resolutionNumber: z3.string().optional(),
+        winningSupplierId: z3.number().int().positive().optional(),
+        winningSupplierName: z3.string().optional(),
+        awardedAmount: z3.number().positive().optional(),
+        remarks: z3.string().optional()
       })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver", "bac", "bac_secretariat", "hope", "admin"]);
         const result = await approveQuotationAbstract(input.rfqId, ctx.user, input);
@@ -8315,63 +8599,63 @@ var appRouter = router({
         void publishProcurementRealtimeUpdate("bac_transmittal");
         return result;
       }),
-      forwardToBac: protectedProcedure.input(z2.object({
-        rfqId: z2.number().int().positive(),
-        remarks: z2.string().optional()
+      forwardToBac: protectedProcedure.input(z3.object({
+        rfqId: z3.number().int().positive(),
+        remarks: z3.string().optional()
       })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_staff", "procurement_officer", "bac", "bac_secretariat", "admin"]);
         const result = await forwardRfqToBacForAoq(input, ctx.user);
         void publishProcurementRealtimeUpdate("rfq");
         return result;
       }),
-      recordOpening: protectedProcedure.input(z2.object({
-        rfqId: z2.number().int().positive(),
-        chairpersonName: z2.string().optional(),
-        openingLocation: z2.string().optional(),
-        openingDate: z2.coerce.date().optional(),
-        attendees: z2.array(z2.string()).optional(),
-        remarks: z2.string().optional()
+      recordOpening: protectedProcedure.input(z3.object({
+        rfqId: z3.number().int().positive(),
+        chairpersonName: z3.string().optional(),
+        openingLocation: z3.string().optional(),
+        openingDate: z3.coerce.date().optional(),
+        attendees: z3.array(z3.string()).optional(),
+        remarks: z3.string().optional()
       })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["bac", "bac_secretariat", "admin"]);
         const result = await recordRfqQuotationOpening(input, ctx.user);
         void publishProcurementRealtimeUpdate("rfq");
         return result;
       }),
-      createPurchaseOrder: protectedProcedure.input(z2.object({
-        rfqId: z2.number().int().positive().optional(),
-        purchaseRequestId: z2.number().int().positive().optional(),
-        supplierId: z2.number().int().positive().optional(),
-        poNumber: z2.string().max(80).optional(),
-        placeOfDelivery: z2.string().max(220).optional(),
-        deliveryTerm: z2.string().max(120).optional(),
-        paymentTerm: z2.string().max(160).optional(),
-        modeOfProcurement: z2.string().max(120).optional(),
-        fundCluster: z2.string().max(80).optional(),
-        totalAmount: z2.number().positive().optional(),
-        chiefAccountantName: z2.string().max(180).optional()
+      createPurchaseOrder: protectedProcedure.input(z3.object({
+        rfqId: z3.number().int().positive().optional(),
+        purchaseRequestId: z3.number().int().positive().optional(),
+        supplierId: z3.number().int().positive().optional(),
+        poNumber: z3.string().max(80).optional(),
+        placeOfDelivery: z3.string().max(220).optional(),
+        deliveryTerm: z3.string().max(120).optional(),
+        paymentTerm: z3.string().max(160).optional(),
+        modeOfProcurement: z3.string().max(120).optional(),
+        fundCluster: z3.string().max(80).optional(),
+        totalAmount: z3.number().positive().optional(),
+        chiefAccountantName: z3.string().max(180).optional()
       })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]);
         const result = await createPurchaseOrder(input, ctx.user);
         void publishProcurementRealtimeUpdate("purchase_request");
         return result;
       }),
-      signContract: protectedProcedure.input(z2.object({
-        purchaseOrderId: z2.number().int().positive(),
-        signatoryRole: z2.enum(["budget_officer", "hope"]),
-        orsBursNumber: z2.string().max(80).optional(),
-        fundsAvailable: z2.number().positive().optional(),
-        chiefAccountantName: z2.string().max(180).optional(),
-        authorizedOfficialName: z2.string().max(180).optional(),
-        authorizedOfficialDesignation: z2.string().max(160).optional()
+      signContract: protectedProcedure.input(z3.object({
+        purchaseOrderId: z3.number().int().positive(),
+        signatoryRole: z3.enum(["budget_officer", "hope"]),
+        orsBursNumber: z3.string().max(80).optional(),
+        fundsAvailable: z3.number().positive().optional(),
+        chiefAccountantName: z3.string().max(180).optional(),
+        authorizedOfficialName: z3.string().max(180).optional(),
+        authorizedOfficialDesignation: z3.string().max(160).optional()
       })).mutation(async ({ ctx, input }) => {
         const result = await signPurchaseOrderContract(input, ctx.user);
         void publishProcurementRealtimeUpdate("purchase_request");
         return result;
       }),
-      reject: protectedProcedure.input(z2.object({
-        rfqId: z2.number().int().positive(),
-        reason: z2.string().min(10, "Reason must be at least 10 characters.").max(1e3),
-        remarks: z2.string().max(1e3).optional()
+      reject: protectedProcedure.input(z3.object({
+        rfqId: z3.number().int().positive(),
+        reason: z3.string().min(10, "Reason must be at least 10 characters.").max(1e3),
+        remarks: z3.string().max(1e3).optional()
       })).mutation(async ({ ctx, input }) => {
         const role = normalizeProcurementRole(ctx.user.role);
         assertRole(role, ["procurement_officer", "administrative_approver", "admin"]);
@@ -8380,13 +8664,13 @@ var appRouter = router({
         void publishProcurementRealtimeUpdate("purchase_request");
         return result;
       }),
-      assignNumber: protectedProcedure.input(z2.object({
-        fiscalYear: z2.number().int().min(2020).max(2100).optional(),
-        mode: z2.enum(["sequential", "urgent_manual"]),
-        manualNumber: z2.string().optional(),
-        urgentReason: z2.string().optional(),
-        purchaseRequestId: z2.number().int().positive().optional(),
-        rfqId: z2.number().int().positive().optional()
+      assignNumber: protectedProcedure.input(z3.object({
+        fiscalYear: z3.number().int().min(2020).max(2100).optional(),
+        mode: z3.enum(["sequential", "urgent_manual"]),
+        manualNumber: z3.string().optional(),
+        urgentReason: z3.string().optional(),
+        purchaseRequestId: z3.number().int().positive().optional(),
+        rfqId: z3.number().int().positive().optional()
       })).mutation(async ({ ctx, input }) => {
         const role = normalizeProcurementRole(ctx.user.role);
         assertRole(role, ["procurement_officer", "procurement_staff", "admin"]);
@@ -8396,26 +8680,26 @@ var appRouter = router({
       })
     }),
     audit: router({
-      list: protectedProcedure.input(z2.object({
-        entityType: z2.string().optional(),
-        entityId: z2.number().int().positive().optional(),
-        transactionNumber: z2.string().optional(),
-        performedById: z2.number().int().positive().optional(),
-        action: z2.string().optional(),
-        fromDate: z2.coerce.date().optional(),
-        toDate: z2.coerce.date().optional(),
-        limit: z2.number().int().positive().max(500).optional(),
-        offset: z2.number().int().nonnegative().optional()
+      list: protectedProcedure.input(z3.object({
+        entityType: z3.string().optional(),
+        entityId: z3.number().int().positive().optional(),
+        transactionNumber: z3.string().optional(),
+        performedById: z3.number().int().positive().optional(),
+        action: z3.string().optional(),
+        fromDate: z3.coerce.date().optional(),
+        toDate: z3.coerce.date().optional(),
+        limit: z3.number().int().positive().max(500).optional(),
+        offset: z3.number().int().nonnegative().optional()
       }).optional()).query(({ ctx, input }) => listAuditTrails(input || {}, ctx.user))
     }),
     templates: router({
       list: protectedProcedure.query(() => listFormTemplates()),
-      get: protectedProcedure.input(z2.object({ templateKey: z2.string() })).query(({ input }) => getActiveFormTemplate(input.templateKey)),
+      get: protectedProcedure.input(z3.object({ templateKey: z3.string() })).query(({ input }) => getActiveFormTemplate(input.templateKey)),
       listSupportedForms: protectedProcedure.query(() => Object.values(SUPPORTED_FORM_TEMPLATES)),
-      downloadMasterXlsx: protectedProcedure.input(z2.object({ templateKey: z2.string() })).mutation(async ({ input }) => {
+      downloadMasterXlsx: protectedProcedure.input(z3.object({ templateKey: z3.string() })).mutation(async ({ input }) => {
         const key = input.templateKey;
         const meta = SUPPORTED_FORM_TEMPLATES[key];
-        if (!meta) throw new TRPCError4({ code: "BAD_REQUEST", message: `Unsupported form template key: ${input.templateKey}` });
+        if (!meta) throw new TRPCError5({ code: "BAD_REQUEST", message: `Unsupported form template key: ${input.templateKey}` });
         const wb = await createMasterExcelWorkbook(key);
         const buffer = Buffer.from(await wb.xlsx.writeBuffer());
         return {
@@ -8424,12 +8708,12 @@ var appRouter = router({
           meta
         };
       }),
-      uploadXlsxTemplate: protectedProcedure.input(z2.object({
-        templateKey: z2.string(),
-        displayName: z2.string().min(2).max(180),
-        fileBase64: z2.string(),
-        fileName: z2.string(),
-        activateNow: z2.boolean().optional()
+      uploadXlsxTemplate: protectedProcedure.input(z3.object({
+        templateKey: z3.string(),
+        displayName: z3.string().min(2).max(180),
+        fileBase64: z3.string(),
+        fileName: z3.string(),
+        activateNow: z3.boolean().optional()
       })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         const buffer = Buffer.from(input.fileBase64, "base64");
@@ -8460,14 +8744,14 @@ var appRouter = router({
         }
         return draft;
       }),
-      previewPopulatedTemplate: protectedProcedure.input(z2.object({
-        templateKey: z2.string(),
-        templateId: z2.number().int().optional(),
-        customData: z2.record(z2.string(), z2.unknown()).optional()
+      previewPopulatedTemplate: protectedProcedure.input(z3.object({
+        templateKey: z3.string(),
+        templateId: z3.number().int().optional(),
+        customData: z3.record(z3.string(), z3.unknown()).optional()
       })).query(async ({ input }) => {
         const key = input.templateKey;
         const meta = SUPPORTED_FORM_TEMPLATES[key];
-        if (!meta) throw new TRPCError4({ code: "BAD_REQUEST", message: `Unsupported form template key: ${input.templateKey}` });
+        if (!meta) throw new TRPCError5({ code: "BAD_REQUEST", message: `Unsupported form template key: ${input.templateKey}` });
         let templateBuffer;
         let activeRecord = null;
         if (input.templateId) {
@@ -8532,38 +8816,38 @@ var appRouter = router({
           sampleData: transactionData
         };
       }),
-      saveDraft: protectedProcedure.input(z2.object({
-        templateKey: z2.string(),
-        displayName: z2.string().min(2).max(180),
-        configurationJson: z2.record(z2.string(), z2.unknown())
+      saveDraft: protectedProcedure.input(z3.object({
+        templateKey: z3.string(),
+        displayName: z3.string().min(2).max(180),
+        configurationJson: z3.record(z3.string(), z3.unknown())
       })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return saveFormTemplateDraft(input, ctx.user);
       }),
-      activate: protectedProcedure.input(z2.object({ templateId: z2.number().int().positive() })).mutation(({ ctx, input }) => {
+      activate: protectedProcedure.input(z3.object({ templateId: z3.number().int().positive() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return activateFormTemplate(input.templateId, ctx.user);
       }),
-      restoreVersion: protectedProcedure.input(z2.object({ templateId: z2.number().int().positive() })).mutation(({ ctx, input }) => {
+      restoreVersion: protectedProcedure.input(z3.object({ templateId: z3.number().int().positive() })).mutation(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]);
         return restoreFormTemplateVersion(input.templateId, ctx.user);
       })
     }),
     historicalPrices: router({
-      analytics: protectedProcedure.input(z2.object({
-        itemDescription: z2.string().min(1),
-        unit: z2.string().optional(),
-        evaluatedUnitPrice: z2.number().positive().optional(),
-        fromDate: z2.coerce.date().optional(),
-        toDate: z2.coerce.date().optional()
+      analytics: protectedProcedure.input(z3.object({
+        itemDescription: z3.string().min(1),
+        unit: z3.string().optional(),
+        evaluatedUnitPrice: z3.number().positive().optional(),
+        fromDate: z3.coerce.date().optional(),
+        toDate: z3.coerce.date().optional()
       })).query(({ input }) => getHistoricalPriceAnalytics(input))
     }),
     historicalPmr: router({
-      summary: protectedProcedure.input(z2.object({ fiscalYear: z2.number().int().min(2e3).max(2100).optional() }).optional()).query(({ ctx, input }) => {
+      summary: protectedProcedure.input(z3.object({ fiscalYear: z3.number().int().min(2e3).max(2100).optional() }).optional()).query(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "administrative_approver", "supplier_contractor", "admin"]);
         return getHistoricalPmrSummary(input?.fiscalYear ?? 2025);
       }),
-      list: protectedProcedure.input(z2.object({ fiscalYear: z2.number().int().min(2e3).max(2100).optional(), month: z2.string().max(24).optional(), office: z2.string().max(180).optional(), supplier: z2.string().max(240).optional(), status: z2.string().max(80).optional(), search: z2.string().max(180).optional(), limit: z2.number().int().min(1).max(2e3).optional() }).optional()).query(({ ctx, input }) => {
+      list: protectedProcedure.input(z3.object({ fiscalYear: z3.number().int().min(2e3).max(2100).optional(), month: z3.string().max(24).optional(), office: z3.string().max(180).optional(), supplier: z3.string().max(240).optional(), status: z3.string().max(80).optional(), search: z3.string().max(180).optional(), limit: z3.number().int().min(1).max(2e3).optional() }).optional()).query(({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "administrative_approver", "supplier_contractor", "admin"]);
         return listHistoricalPmrRecords(input);
       })
@@ -8574,9 +8858,9 @@ var appRouter = router({
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           return listOfficerPrVerifications(ctx.user);
         }),
-        verify: protectedProcedure.input(z2.object({
-          purchaseRequestId: z2.number().int().positive(),
-          categorySegregationVerified: z2.boolean().optional()
+        verify: protectedProcedure.input(z3.object({
+          purchaseRequestId: z3.number().int().positive(),
+          categorySegregationVerified: z3.boolean().optional()
         })).mutation(async ({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           const result = await verifyPurchaseRequestPackage(input.purchaseRequestId, ctx.user, { categorySegregationVerified: input.categorySegregationVerified });
@@ -8584,10 +8868,10 @@ var appRouter = router({
           void publishProcurementRealtimeUpdate("pre_canvass");
           return result;
         }),
-        returnForRevision: protectedProcedure.input(z2.object({
-          purchaseRequestId: z2.number().int().positive(),
-          reason: z2.string().min(5).max(1e3),
-          remarks: z2.string().max(1e3).optional()
+        returnForRevision: protectedProcedure.input(z3.object({
+          purchaseRequestId: z3.number().int().positive(),
+          reason: z3.string().min(5).max(1e3),
+          remarks: z3.string().max(1e3).optional()
         })).mutation(async ({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           const result = await returnPurchaseRequestForRevision(input, ctx.user);
@@ -8600,24 +8884,24 @@ var appRouter = router({
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]);
           return listRfqDistributions(ctx.user);
         }),
-        update: protectedProcedure.input(z2.object({
-          rfqId: z2.number().int().positive(),
-          status: z2.enum(["distributed", "retrieved"]),
-          canvasserName: z2.string().max(180).optional(),
-          distributionDate: z2.coerce.date().optional(),
-          retrievalDate: z2.coerce.date().optional(),
-          remarks: z2.string().max(1e3).optional()
+        update: protectedProcedure.input(z3.object({
+          rfqId: z3.number().int().positive(),
+          status: z3.enum(["distributed", "retrieved"]),
+          canvasserName: z3.string().max(180).optional(),
+          distributionDate: z3.coerce.date().optional(),
+          retrievalDate: z3.coerce.date().optional(),
+          remarks: z3.string().max(1e3).optional()
         })).mutation(async ({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]);
           const result = await updateRfqDistribution(input, ctx.user);
           void publishProcurementRealtimeUpdate("rfq");
           return result;
         }),
-        transmitToBac: protectedProcedure.input(z2.object({
-          rfqId: z2.number().int().positive(),
-          toOffice: z2.string().max(180).optional(),
-          subject: z2.string().max(220).optional(),
-          remarks: z2.string().max(1e3).optional()
+        transmitToBac: protectedProcedure.input(z3.object({
+          rfqId: z3.number().int().positive(),
+          toOffice: z3.string().max(180).optional(),
+          subject: z3.string().max(220).optional(),
+          remarks: z3.string().max(1e3).optional()
         })).mutation(async ({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]);
           const result = await transmitRfqToBac(input, ctx.user);
@@ -8630,13 +8914,13 @@ var appRouter = router({
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]);
           return listPhilgepsPostings(ctx.user);
         }),
-        record: protectedProcedure.input(z2.object({
-          purchaseRequestId: z2.number().int().positive(),
-          rfqId: z2.number().int().positive().optional(),
-          philgepsReferenceNumber: z2.string().min(3).max(120),
-          postingDate: z2.coerce.date(),
-          closingDate: z2.coerce.date().optional(),
-          remarks: z2.string().max(1e3).optional()
+        record: protectedProcedure.input(z3.object({
+          purchaseRequestId: z3.number().int().positive(),
+          rfqId: z3.number().int().positive().optional(),
+          philgepsReferenceNumber: z3.string().min(3).max(120),
+          postingDate: z3.coerce.date(),
+          closingDate: z3.coerce.date().optional(),
+          remarks: z3.string().max(1e3).optional()
         })).mutation(async ({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]);
           const result = await recordPhilgepsPosting(input, ctx.user);
@@ -8649,24 +8933,24 @@ var appRouter = router({
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "hope", "administrative_approver", "admin"]);
           return listLettersOfNotice();
         }),
-        create: protectedProcedure.input(z2.object({ noticeType: z2.enum(["award", "disqualification", "clarification", "demand", "other"]), purchaseRequestId: z2.number().int().positive().optional(), supplierId: z2.number().int().positive().optional(), subject: z2.string().min(3).max(220), body: z2.string().min(10).max(5e3), demandDueDate: z2.coerce.date().optional(), issueNow: z2.boolean().optional() })).mutation(async ({ ctx, input }) => {
+        create: protectedProcedure.input(z3.object({ noticeType: z3.enum(["award", "disqualification", "clarification", "demand", "other"]), purchaseRequestId: z3.number().int().positive().optional(), supplierId: z3.number().int().positive().optional(), subject: z3.string().min(3).max(220), body: z3.string().min(10).max(5e3), demandDueDate: z3.coerce.date().optional(), issueNow: z3.boolean().optional() })).mutation(async ({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]);
           const result = await createLetterOfNotice(input, ctx.user);
           void publishProcurementRealtimeUpdate("letter_of_notice");
           return result;
         }),
-        approve: protectedProcedure.input(z2.object({ noticeId: z2.number().int().positive() })).mutation(async ({ ctx, input }) => {
+        approve: protectedProcedure.input(z3.object({ noticeId: z3.number().int().positive() })).mutation(async ({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["hope", "administrative_approver", "admin"]);
           const result = await approveLetterOfNotice(input, ctx.user);
           void publishProcurementRealtimeUpdate("letter_of_notice");
           return result;
         }),
-        serve: protectedProcedure.input(z2.object({
-          noticeId: z2.number().int().positive(),
-          servedAt: z2.coerce.date(),
-          recipientName: z2.string().min(2).max(180),
-          deliveryMode: z2.enum(["hand_delivery", "courier", "registered_mail", "electronic_mail"]),
-          remarks: z2.string().max(1e3).optional()
+        serve: protectedProcedure.input(z3.object({
+          noticeId: z3.number().int().positive(),
+          servedAt: z3.coerce.date(),
+          recipientName: z3.string().min(2).max(180),
+          deliveryMode: z3.enum(["hand_delivery", "courier", "registered_mail", "electronic_mail"]),
+          remarks: z3.string().max(1e3).optional()
         })).mutation(async ({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           const result = await serveLetterOfNotice(input, ctx.user);
@@ -8679,13 +8963,13 @@ var appRouter = router({
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           return listOfficerPurchaseOrders(ctx.user);
         }),
-        release: protectedProcedure.input(z2.object({
-          purchaseOrderId: z2.number().int().positive(),
-          releasedAt: z2.coerce.date(),
-          recipientName: z2.string().min(2).max(180),
-          releaseMode: z2.enum(["in_person_pickup", "courier", "electronic_mail"]),
-          acknowledgementReference: z2.string().max(120).optional(),
-          remarks: z2.string().max(1e3).optional()
+        release: protectedProcedure.input(z3.object({
+          purchaseOrderId: z3.number().int().positive(),
+          releasedAt: z3.coerce.date(),
+          recipientName: z3.string().min(2).max(180),
+          releaseMode: z3.enum(["in_person_pickup", "courier", "electronic_mail"]),
+          acknowledgementReference: z3.string().max(120).optional(),
+          remarks: z3.string().max(1e3).optional()
         })).mutation(async ({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           const result = await releasePurchaseOrder(input, ctx.user);
@@ -8698,26 +8982,26 @@ var appRouter = router({
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           return listDeliveryMonitoring(ctx.user);
         }),
-        recordDelivery: protectedProcedure.input(z2.object({
-          purchaseOrderId: z2.number().int().positive(),
-          receiptNumber: z2.string().min(3).max(40),
-          receivedByName: z2.string().max(180).optional(),
-          deliveryStatus: z2.enum(["complete", "partial"]).optional(),
-          signatureReference: z2.string().max(1e3).optional(),
-          remarks: z2.string().max(1e3).optional()
+        recordDelivery: protectedProcedure.input(z3.object({
+          purchaseOrderId: z3.number().int().positive(),
+          receiptNumber: z3.string().min(3).max(40),
+          receivedByName: z3.string().max(180).optional(),
+          deliveryStatus: z3.enum(["complete", "partial"]).optional(),
+          signatureReference: z3.string().max(1e3).optional(),
+          remarks: z3.string().max(1e3).optional()
         })).mutation(async ({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           const result = await recordDelivery(input, ctx.user);
           void publishProcurementRealtimeUpdate("purchase_order");
           return result;
         }),
-        recordInspection: protectedProcedure.input(z2.object({
-          purchaseOrderId: z2.number().int().positive(),
-          iarNumber: z2.string().min(3).max(80),
-          inspectionDate: z2.coerce.date(),
-          inspectedByName: z2.string().min(2).max(180),
-          acceptanceStatus: z2.enum(["accepted", "rejected", "partial"]),
-          remarks: z2.string().max(1e3).optional()
+        recordInspection: protectedProcedure.input(z3.object({
+          purchaseOrderId: z3.number().int().positive(),
+          iarNumber: z3.string().min(3).max(80),
+          inspectionDate: z3.coerce.date(),
+          inspectedByName: z3.string().min(2).max(180),
+          acceptanceStatus: z3.enum(["accepted", "rejected", "partial"]),
+          remarks: z3.string().max(1e3).optional()
         })).mutation(async ({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           const result = await recordInspectionMilestone(input, ctx.user);
@@ -8730,47 +9014,47 @@ var appRouter = router({
           assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "hope", "budget_officer", "end_user", "admin"]);
           return listBacTransmittals();
         }),
-        create: protectedProcedure.input(z2.object({
-          purchaseRequestId: z2.number().int().positive().optional(),
-          fromOffice: z2.string().min(3).max(180),
-          toOffice: z2.string().min(3).max(180),
-          subject: z2.string().min(3).max(220),
-          remarks: z2.string().max(5e3).optional(),
-          sendNow: z2.boolean().optional()
+        create: protectedProcedure.input(z3.object({
+          purchaseRequestId: z3.number().int().positive().optional(),
+          fromOffice: z3.string().min(3).max(180),
+          toOffice: z3.string().min(3).max(180),
+          subject: z3.string().min(3).max(220),
+          remarks: z3.string().max(5e3).optional(),
+          sendNow: z3.boolean().optional()
         })).mutation(({ ctx, input }) => {
           assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "hope", "budget_officer", "end_user", "admin"]);
           return createBacTransmittal(input, ctx.user);
         }),
-        endorseResolution: protectedProcedure.input(z2.object({
-          purchaseRequestId: z2.number().int().positive().optional(),
-          resolutionNumber: z2.string().min(3).max(120),
-          modeOfProcurement: z2.string().min(3).max(120),
-          approvedBudget: z2.number().positive(),
-          evaluationMode: z2.enum(["lot_basis", "per_item"]).default("lot_basis"),
-          purposeOrItems: z2.string().min(3).max(4e3),
-          endUserName: z2.string().max(180).optional(),
-          remarks: z2.string().max(3e3).optional(),
-          resolutionType: z2.enum(["mode_of_procurement", "award_of_contract"]).optional(),
-          winningSupplierId: z2.number().int().positive().optional(),
-          winningSupplierName: z2.string().optional(),
-          awardedAmount: z2.number().positive().optional(),
-          rfqId: z2.number().int().positive().optional()
+        endorseResolution: protectedProcedure.input(z3.object({
+          purchaseRequestId: z3.number().int().positive().optional(),
+          resolutionNumber: z3.string().min(3).max(120),
+          modeOfProcurement: z3.string().min(3).max(120),
+          approvedBudget: z3.number().positive(),
+          evaluationMode: z3.enum(["lot_basis", "per_item"]).default("lot_basis"),
+          purposeOrItems: z3.string().min(3).max(4e3),
+          endUserName: z3.string().max(180).optional(),
+          remarks: z3.string().max(3e3).optional(),
+          resolutionType: z3.enum(["mode_of_procurement", "award_of_contract"]).optional(),
+          winningSupplierId: z3.number().int().positive().optional(),
+          winningSupplierName: z3.string().optional(),
+          awardedAmount: z3.number().positive().optional(),
+          rfqId: z3.number().int().positive().optional()
         })).mutation(({ ctx, input }) => {
           assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "hope", "budget_officer", "end_user", "admin"]);
           return endorseBacResolution(input, ctx.user);
         }),
-        acknowledge: protectedProcedure.input(z2.object({
-          transmittalId: z2.number().int().positive(),
-          acknowledgedByName: z2.string().min(3).max(180)
+        acknowledge: protectedProcedure.input(z3.object({
+          transmittalId: z3.number().int().positive(),
+          acknowledgedByName: z3.string().min(3).max(180)
         })).mutation(({ ctx, input }) => {
           assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "hope", "budget_officer", "end_user", "admin"]);
           return acknowledgeBacTransmittal(input, ctx.user);
         }),
-        directLetterToPo: protectedProcedure.input(z2.object({
-          purchaseRequestId: z2.number().int().positive(),
-          resolutionNumber: z2.string().min(3).max(120),
-          supplierId: z2.number().int().positive().optional(),
-          remarks: z2.string().max(3e3).optional()
+        directLetterToPo: protectedProcedure.input(z3.object({
+          purchaseRequestId: z3.number().int().positive(),
+          resolutionNumber: z3.string().min(3).max(120),
+          supplierId: z3.number().int().positive().optional(),
+          remarks: z3.string().max(3e3).optional()
         })).mutation(async ({ ctx, input }) => {
           assertRole(ctx.user.role, ["administrative_approver", "hope", "admin"]);
           const result = await directLetterOfApprovalToPo(input, ctx.user);
@@ -8796,23 +9080,23 @@ var appRouter = router({
           assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver", "admin"]);
           return listPendingSupplierEvaluationApprovals();
         }),
-        signApproval: protectedProcedure.input(z2.object({ supplierEvaluationId: z2.number().int().positive(), approverDesignation: z2.string().min(2).max(180) })).mutation(({ ctx, input }) => {
+        signApproval: protectedProcedure.input(z3.object({ supplierEvaluationId: z3.number().int().positive(), approverDesignation: z3.string().min(2).max(180) })).mutation(({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver", "admin"]);
           return signSupplierEvaluation(input, ctx.user);
         }),
-        create: protectedProcedure.input(z2.object({ supplierId: z2.number().int().positive(), purchaseOrderId: z2.number().int().positive().optional(), qualityScore: z2.number().int().min(1).max(5), deliveryScore: z2.number().int().min(1).max(5), pricingScore: z2.number().int().min(1).max(5), complianceScore: z2.number().int().min(1).max(5), remarks: z2.string().max(3e3).optional() })).mutation(({ ctx, input }) => {
+        create: protectedProcedure.input(z3.object({ supplierId: z3.number().int().positive(), purchaseOrderId: z3.number().int().positive().optional(), qualityScore: z3.number().int().min(1).max(5), deliveryScore: z3.number().int().min(1).max(5), pricingScore: z3.number().int().min(1).max(5), complianceScore: z3.number().int().min(1).max(5), remarks: z3.string().max(3e3).optional() })).mutation(({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           return createSupplierEvaluation(input, ctx.user);
         }),
-        update: protectedProcedure.input(z2.object({ evaluationId: z2.number().int().positive(), qualityScore: z2.number().int().min(1).max(5), deliveryScore: z2.number().int().min(1).max(5), pricingScore: z2.number().int().min(1).max(5), complianceScore: z2.number().int().min(1).max(5), remarks: z2.string().max(3e3).optional() })).mutation(({ ctx, input }) => {
+        update: protectedProcedure.input(z3.object({ evaluationId: z3.number().int().positive(), qualityScore: z3.number().int().min(1).max(5), deliveryScore: z3.number().int().min(1).max(5), pricingScore: z3.number().int().min(1).max(5), complianceScore: z3.number().int().min(1).max(5), remarks: z3.string().max(3e3).optional() })).mutation(({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           return updateSupplierEvaluation(input, ctx.user);
         }),
-        submitEndUserForm: protectedProcedure.input(z2.object({ supplierId: z2.number().int().positive(), purchaseOrderId: z2.number().int().positive(), goodsServicesType: z2.string().min(2).max(220), responseScores: z2.record(z2.string().min(1).max(80), z2.number().int().min(1).max(4)), remarks: z2.string().max(3e3).optional(), respondentName: z2.string().min(2).max(180) })).mutation(({ ctx, input }) => {
+        submitEndUserForm: protectedProcedure.input(z3.object({ supplierId: z3.number().int().positive(), purchaseOrderId: z3.number().int().positive(), goodsServicesType: z3.string().min(2).max(220), responseScores: z3.record(z3.string().min(1).max(80), z3.number().int().min(1).max(4)), remarks: z3.string().max(3e3).optional(), respondentName: z3.string().min(2).max(180) })).mutation(({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["end_user"]);
           return createSupplierEvaluationForm(input, "end_user", ctx.user);
         }),
-        submitProcurementOfficeForm: protectedProcedure.input(z2.object({ supplierId: z2.number().int().positive(), purchaseOrderId: z2.number().int().positive(), supplierRegistryReference: z2.string().max(160).optional(), supplierRegistryRegisteredAt: z2.coerce.date().optional(), supplierRegistryExpiresAt: z2.coerce.date().optional(), reportedPurchaseRequestNumber: z2.string().min(2).max(80).optional(), urgentPurchaseRequestReason: z2.string().min(8).max(1e3).optional(), responseScores: z2.record(z2.string().min(1).max(80), z2.number().int().min(1).max(4)), remarks: z2.string().max(3e3).optional(), respondentName: z2.string().min(2).max(180) })).mutation(({ ctx, input }) => {
+        submitProcurementOfficeForm: protectedProcedure.input(z3.object({ supplierId: z3.number().int().positive(), purchaseOrderId: z3.number().int().positive(), supplierRegistryReference: z3.string().max(160).optional(), supplierRegistryRegisteredAt: z3.coerce.date().optional(), supplierRegistryExpiresAt: z3.coerce.date().optional(), reportedPurchaseRequestNumber: z3.string().min(2).max(80).optional(), urgentPurchaseRequestReason: z3.string().min(8).max(1e3).optional(), responseScores: z3.record(z3.string().min(1).max(80), z3.number().int().min(1).max(4)), remarks: z3.string().max(3e3).optional(), respondentName: z3.string().min(2).max(180) })).mutation(({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "admin"]);
           return createSupplierEvaluationForm(input, "procurement_office", ctx.user);
         })
@@ -8822,13 +9106,13 @@ var appRouter = router({
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer"]);
           return getProcurementForecast();
         }),
-        recordHistoricalPrice: protectedProcedure.input(z2.object({ itemDescription: z2.string().min(2).max(220), unit: z2.string().min(1).max(40), unitPrice: z2.number().positive(), supplierId: z2.number().int().positive().optional(), purchaseOrderId: z2.number().int().positive().optional(), observedAt: z2.coerce.date().optional() })).mutation(({ ctx, input }) => {
+        recordHistoricalPrice: protectedProcedure.input(z3.object({ itemDescription: z3.string().min(2).max(220), unit: z3.string().min(1).max(40), unitPrice: z3.number().positive(), supplierId: z3.number().int().positive().optional(), purchaseOrderId: z3.number().int().positive().optional(), observedAt: z3.coerce.date().optional() })).mutation(({ ctx, input }) => {
           assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer"]);
           return recordHistoricalPrice(input, ctx.user);
         })
       })
     }),
-    publicTracking: router({ lookup: publicProcedure.input(z2.object({ token: z2.string().min(16).max(48) })).query(({ input }) => getPublicPurchaseRequestTracking(input.token)) })
+    publicTracking: router({ lookup: publicProcedure.input(z3.object({ token: z3.string().min(16).max(48) })).query(({ input }) => getPublicPurchaseRequestTracking(input.token)) })
   })
 });
 

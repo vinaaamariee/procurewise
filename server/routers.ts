@@ -312,7 +312,7 @@ export const appRouter = router({
     }),
     preCanvasses: router({
       create: protectedProcedure.input(z.object({ purchaseRequestId: z.number().int().positive(), approvedBudget: z.number().positive().optional(), quotationDeadline: z.coerce.date().optional(), deliveryPeriodDays: z.number().int().positive().max(365).optional(), priceEvaluationMode: z.enum(["lot_basis", "per_item"]).optional() })).mutation(async ({ ctx, input }) => {
-        assertRole(normalizeProcurementRole(ctx.user.role), ["end_user", "procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "admin"]);
+        assertRole(normalizeProcurementRole(ctx.user.role), ["end_user"]);
         const result = await createPreCanvass(input, ctx.user);
         void publishProcurementRealtimeUpdate("pre_canvass");
         return result;
