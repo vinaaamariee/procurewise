@@ -185,7 +185,7 @@ export const NotificationBell: React.FC = () => {
         <Bell className="h-5 w-5 shrink-0 text-[#881337] dark:text-rose-400" aria-hidden="true" />
         <span className="hidden lg:inline">Feed</span>
         {unreadCount > 0 && (
-          <span className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-full bg-rose-600 px-1.5 text-xs font-bold text-white shadow-xs">
+          <span className="inline-flex min-h-6 min-w-6 items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-bold text-white shadow-xs">
             {badgeText}
           </span>
         )}
@@ -249,7 +249,7 @@ export const NotificationBell: React.FC = () => {
                   onClick={() => handleItemClick(item)}
                   className={`flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 ${
                     !item.isRead
-                      ? "bg-rose-50/50 dark:bg-rose-950/20"
+                      ? "bg-[#eff6ff] dark:bg-[#1e3a5f]/30"
                       : "bg-transparent"
                   }`}
                 >
@@ -263,7 +263,7 @@ export const NotificationBell: React.FC = () => {
                       </p>
                       {!item.isRead && (
                         <span
-                          className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-rose-600"
+                          className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-red-600"
                           aria-label="Unread"
                         />
                       )}

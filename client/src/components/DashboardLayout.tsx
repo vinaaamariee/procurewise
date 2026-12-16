@@ -923,14 +923,14 @@ export default function DashboardLayout({
           </Link>
 
           {/* Explicit Active Role Context Indicator Pill */}
-          <div className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-800 dark:text-slate-200">
+          <div className="hidden sm:inline-flex items-center gap-2 rounded-xl border border-[#93c5fd] bg-[#e0f2fe]/80 px-3.5 py-2 text-sm font-semibold text-[#1e3a5f] dark:border-blue-800/80 dark:bg-[#1e3a5f]/40 dark:text-blue-200">
             <UserCheck
-              className="h-4 w-4 shrink-0 text-[#881337] dark:text-rose-400"
+              className="h-4 w-4 shrink-0 text-[#1e3a5f] dark:text-blue-300"
               aria-hidden="true"
             />
             <span>
               Signed in as:{" "}
-              <strong className="text-slate-900 dark:text-white">
+              <strong className="text-[#1e3a5f] dark:text-white">
                 {roleLabel}
               </strong>
             </span>

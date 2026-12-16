@@ -10,7 +10,7 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          "bg-[#881337] text-white hover:bg-[#70102e] shadow-sm",
+          "bg-[#881337] text-white hover:bg-[#70102e] dark:bg-[#be123c] dark:hover:bg-[#9f1239] shadow-sm",
         destructive:
           "bg-rose-700 text-white hover:bg-rose-800 font-bold focus-visible:ring-rose-700/20 dark:focus-visible:ring-rose-500/40",
         outline:

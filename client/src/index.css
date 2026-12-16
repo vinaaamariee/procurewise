@@ -1823,3 +1823,32 @@ html.dark .hover\:bg-neutral-100:hover {
     display: none !important;
   }
 }
+
+/* ── Hybrid B + C Institutional Palette (BSC Maroon + Academic Gold + Gov Navy) ── */
+:root {
+  --bsc-maroon: #881337;
+  --bsc-maroon-hover: #6b0f2b;
+  --bsc-gold-bg: #fef3c7;
+  --bsc-gold-text: #92400e;
+  --bsc-gold-border: #fcd34d;
+  --bsc-navy-bg: #e0f2fe;
+  --bsc-navy-text: #1e3a5f;
+  --bsc-navy-border: #93c5fd;
+  --bsc-canvas: #fafaf9;
+}
+
+.dark {
+  --bsc-maroon: #be123c;
+  --bsc-maroon-hover: #9f1239;
+  --bsc-gold-bg: rgba(180, 83, 9, 0.28);
+  --bsc-gold-text: #fcd34d;
+  --bsc-gold-border: #b45309;
+  --bsc-navy-bg: rgba(30, 58, 95, 0.45);
+  --bsc-navy-text: #93c5fd;
+  --bsc-navy-border: #1d4ed8;
+  --bsc-canvas: #090d16;
+}
+
+body {
+  background-color: var(--bsc-canvas);
+}

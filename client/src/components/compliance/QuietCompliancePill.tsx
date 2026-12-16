@@ -25,24 +25,24 @@ export function QuietCompliancePill({
   return (
     <div
       className={cn(
-        "inline-flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-sm font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300",
+        "inline-flex flex-wrap items-center gap-2 rounded-lg border border-[#93c5fd] bg-[#e0f2fe]/80 px-3.5 py-1.5 text-sm font-semibold text-[#1e3a5f] dark:border-blue-800/80 dark:bg-[#1e3a5f]/40 dark:text-blue-200",
         className
       )}
       role="note"
       aria-label={`Official procedure reference: ${stepNumber}, ${annexForm}, responsible role ${role}, reference ${procedureRef}`}
     >
-      <ShieldCheck className="h-4 w-4 shrink-0 text-[#881337] dark:text-rose-400" aria-hidden="true" />
+      <ShieldCheck className="h-4 w-4 shrink-0 text-[#1e3a5f] dark:text-blue-300" aria-hidden="true" />
       <span>
         {stepNumber} · {annexForm}
       </span>
-      <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+      <span className="text-[#93c5fd] dark:text-blue-700" aria-hidden="true">
         |
       </span>
       <span>Role: {role}</span>
-      <span className="text-slate-300 dark:text-slate-600" aria-hidden="true">
+      <span className="text-[#93c5fd] dark:text-blue-700" aria-hidden="true">
         |
       </span>
-      <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+      <span className="font-mono text-xs font-bold text-[#1e3a5f]/85 dark:text-blue-300">
         {procedureRef}
       </span>
     </div>
