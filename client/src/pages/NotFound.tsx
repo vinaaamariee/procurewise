@@ -1,6 +1,5 @@
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { AlertCircle, Home } from "lucide-react";
+import { Home, LayoutDashboard, ShieldAlert } from "lucide-react";
 import { useEffect } from "react";
 import { useLocation } from "wouter";
 
@@ -13,47 +12,45 @@ export default function NotFound() {
     }
   }, [setLocation]);
 
-  const handleGoHome = () => {
-    setLocation("/");
-  };
-
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gradient-to-br from-slate-50 to-slate-100">
-      <Card className="w-full max-w-lg mx-4 shadow-lg border-0 bg-white/80 backdrop-blur-sm">
-        <CardContent className="pt-8 pb-8 text-center">
-          <div className="flex justify-center mb-6">
-            <div className="relative">
-              <div className="absolute inset-0 bg-red-100 rounded-full animate-pulse" />
-              <AlertCircle className="relative h-16 w-16 text-red-500" />
-            </div>
-          </div>
+    <div className="flex min-h-screen w-full items-center justify-center bg-[#fafaf9] px-4 py-12 text-slate-900 dark:bg-[#090d16] dark:text-slate-100">
+      <div className="w-full max-w-md rounded-2xl border-2 border-slate-200 bg-white p-8 text-center shadow-lg dark:border-slate-800 dark:bg-slate-900">
+        <div className="mx-auto inline-flex items-center gap-2 rounded-xl border border-[#93c5fd] bg-[#e0f2fe]/80 px-3.5 py-1.5 text-xs font-extrabold text-[#1e3a5f] dark:border-blue-800 dark:bg-[#1e3a5f]/40 dark:text-blue-200">
+          <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Error 404 · Page Not Found</span>
+        </div>
 
-          <h1 className="text-4xl font-bold text-slate-900 mb-2">404</h1>
+        <h1 className="mt-5 font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white sm:text-3xl">
+          We couldn&apos;t find that page.
+        </h1>
 
-          <h2 className="text-xl font-semibold text-slate-700 mb-4">
-            Page Not Found
-          </h2>
+        <p className="mt-2.5 text-base leading-relaxed text-slate-600 dark:text-slate-400">
+          The link may be outdated or moved. Head back to your workspace or the home page.
+        </p>
 
-          <p className="text-slate-600 mb-8 leading-relaxed">
-            Sorry, the page you are looking for doesn't exist.
-            <br />
-            It may have been moved or deleted.
-          </p>
-
-          <div
-            id="not-found-button-group"
-            className="flex flex-col sm:flex-row gap-3 justify-center"
+        <div
+          id="not-found-button-group"
+          className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center"
+        >
+          <Button
+            type="button"
+            onClick={() => setLocation("/")}
+            className="min-h-12 rounded-xl bg-[#881337] px-6 text-base font-bold text-white hover:bg-[#6b0f2b]"
           >
-            <Button
-              onClick={handleGoHome}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2.5 rounded-lg transition-all duration-200 shadow-md hover:shadow-lg"
-            >
-              <Home className="w-4 h-4 mr-2" />
-              Go Home
-            </Button>
-          </div>
-        </CardContent>
-      </Card>
+            <Home className="h-5 w-5" aria-hidden="true" />
+            <span>Back to Home</span>
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setLocation("/dashboard")}
+            className="min-h-12 rounded-xl border-2 px-5 text-base font-bold"
+          >
+            <LayoutDashboard className="h-5 w-5" aria-hidden="true" />
+            <span>Dashboard</span>
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }
