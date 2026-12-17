@@ -1870,3 +1870,20 @@ html[data-appearance-theme="dark"] .hover\:bg-\[\#6b0f2b\]:hover {
 html[data-appearance-theme="dark"] .border-\[\#881337\] {
   border-color: #be123c !important;
 }
+
+/* Unify legacy #7b1e1e maroon buttons/accents across older pages to Hybrid B+C tokens */
+.bg-\[\#7b1e1e\] {
+  background-color: var(--bsc-maroon) !important;
+}
+
+.hover\:bg-\[\#641818\]:hover {
+  background-color: var(--bsc-maroon-hover) !important;
+}
+
+.text-\[\#7b1e1e\] {
+  color: var(--bsc-maroon) !important;
+}
+
+.border-\[\#7b1e1e\] {
+  border-color: var(--bsc-maroon) !important;
+}

@@ -1,7 +1,6 @@
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { NotificationToastListener } from "@/components/NotificationToastListener";
-import { NotificationCenterDrawer } from "@/components/NotificationCenterDrawer";
 import { NotificationBell } from "@/components/NotificationBell";
 import { HelpSupportDialog } from "@/components/HelpSupportDialog";
 import {
