@@ -215,195 +215,252 @@ export default function Access() {
 
   const registration = mode === "register";
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="border-b border-border dark:border-border bg-card">
-        <div className="mx-auto flex h-16 max-w-[1280px] items-center justify-between px-5 sm:px-8">
+    <div className="min-h-screen bg-[#fafaf9] text-slate-900 dark:bg-[#090d16] dark:text-slate-100">
+      {/* Clean Top Bar */}
+      <header className="border-b-2 border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+        <div className="mx-auto flex min-h-16 max-w-6xl items-center justify-between gap-4 px-5 py-2.5 sm:px-8">
           <Link href="/">
             <ProcureWiseLogo />
           </Link>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
             <GlobalAppearanceControls />
             <Link
               href="/"
-              className="inline-flex items-center gap-2 text-xs font-semibold text-muted-foreground hover:text-primary dark:hover:text-[#eb766a]"
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl border-2 border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Return to public site
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              <span>Home</span>
             </Link>
           </div>
         </div>
       </header>
-      <main className="flat-grid min-h-[calc(100vh-64px)] border-b border-border dark:border-border bg-background outline-none ring-0">
-        <div className="mx-auto grid max-w-[1120px] gap-10 px-5 py-12 sm:px-8 lg:min-h-[calc(100vh-64px)] lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:gap-16 lg:py-16">
-          <section className="max-w-xl outline-none ring-0">
-            <div className="inline-flex items-center gap-2 rounded-[4px] border border-[#e8d8b5] bg-[#fffaf0] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.14em] text-[#8a6520] dark:border-[#52411e] dark:bg-[#251d10] dark:text-[#f0c36a]">
-              <ShieldCheck className="h-3 w-3" />Authorized procurement access
+
+      {/* Centered, Calm Sign-In / Registration Card */}
+      <main className="mx-auto flex min-h-[calc(100vh-4rem)] max-w-md flex-col justify-center px-4 py-10 sm:px-6">
+        <section className="rounded-2xl border-2 border-slate-200 bg-white p-6 shadow-lg dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+          {/* Card Identity Header */}
+          <div className="flex flex-col items-center text-center">
+            <div className="flex h-14 w-14 items-center justify-center overflow-hidden rounded-2xl border-2 border-[#d2b058]/60 bg-white p-1 shadow-sm">
+              <img
+                src="/bsc-logo.jpg"
+                alt="Batanes State College Logo"
+                className="h-full w-full rounded-xl object-contain"
+              />
             </div>
-            <h1 className="mt-6 font-display text-4xl font-semibold leading-[1.05] tracking-[-0.04em] text-foreground sm:text-5xl">
-              A clear entry point for every procurement role.
+            <h1 className="mt-4 font-display text-2xl font-extrabold tracking-tight text-slate-900 dark:text-white">
+              {registration ? "Create End-User Account" : "Sign in to ProcureWise"}
             </h1>
-            <p className="mt-6 text-[15px] leading-7 text-muted-foreground">
-              Sign in to your assigned workspace or create an End-User profile before preparing a PPMP, Purchase Request, and preliminary quotation package. Elevated procurement roles remain under administrator control.
+            <p className="mt-1 text-sm font-medium text-slate-600 dark:text-slate-400">
+              Batanes State College Procurement Portal
             </p>
-            <div className="mt-9 grid gap-px overflow-hidden border border-border dark:border-border bg-border sm:grid-cols-2">
-              <div className="bg-card p-5">
-                <ClipboardList className="h-5 w-5 text-primary dark:text-[#eb766a]" />
-                <p className="mt-4 text-sm font-semibold text-foreground">Start with your procurement package</p>
-                <p className="mt-2 text-[11px] leading-5 text-muted-foreground">New End-Users submit the PR, PPMP, and preliminary quotations from the completed pre-canvass for Procurement Staff/BAC validation.</p>
+          </div>
+
+          {/* Pill Mode Switcher */}
+          <div className="mt-6 grid grid-cols-2 gap-1.5 rounded-xl bg-slate-100 p-1.5 dark:bg-slate-800">
+            <button
+              type="button"
+              onClick={() => setMode("sign-in")}
+              className={`min-h-11 rounded-lg text-sm font-bold transition-colors ${
+                !registration
+                  ? "bg-white text-[#881337] shadow-xs dark:bg-slate-900 dark:text-rose-400"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("register")}
+              className={`min-h-11 rounded-lg text-sm font-bold transition-colors ${
+                registration
+                  ? "bg-white text-[#881337] shadow-xs dark:bg-slate-900 dark:text-rose-400"
+                  : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
+
+          <form onSubmit={submit} className="mt-6 space-y-4">
+            {registration && (
+              <div>
+                <Label htmlFor="access-name" className="mb-1.5 block text-base font-bold text-slate-900 dark:text-white">
+                  Full Name
+                </Label>
+                <Input
+                  id="access-name"
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  placeholder="e.g., Maria Fe E. Pableo"
+                  required
+                  className="min-h-12 text-base"
+                  autoComplete="name"
+                />
               </div>
-              <div className="bg-card p-5">
-                <BadgeCheck className="h-5 w-5 text-primary dark:text-[#eb766a]" />
-                <p className="mt-4 text-sm font-semibold text-foreground">Role-gated by design</p>
-                <p className="mt-2 text-[11px] leading-5 text-muted-foreground">Procurement Officer I/II, Procurement Staff, BAC, HoPE, Budget Officer, and Admin permissions are assigned only by an administrator.</p>
+            )}
+
+            {registration && (
+              <div>
+                <Label htmlFor="access-office" className="mb-1.5 block text-base font-bold text-slate-900 dark:text-white">
+                  Office / Department
+                </Label>
+                <OfficeSelect
+                  id="access-office"
+                  value={officeName}
+                  valueMode="name"
+                  onChange={setOfficeName}
+                  placeholder="Select your office or unit"
+                  triggerClassName="min-h-12 text-base"
+                />
               </div>
-            </div>
-          </section>
-          <section className="border border-border dark:border-border bg-card p-5 sm:p-6 shadow-sm dark:shadow-[0_4px_24px_rgba(0,0,0,0.35)] outline-none focus:outline-none ring-0 focus:ring-0 focus-visible:outline-none focus-visible:ring-0">
-            <div className="flex border-b border-border dark:border-border">
-              <button
-                type="button"
-                onClick={() => setMode("sign-in")}
-                className={`flex-1 border-b-2 px-2 pb-3 text-xs font-semibold outline-none focus:outline-none ${!registration ? "border-primary text-primary dark:border-[#eb766a] dark:text-[#eb766a]" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-              >
-                Sign in
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode("register")}
-                className={`flex-1 border-b-2 px-2 pb-3 text-xs font-semibold outline-none focus:outline-none ${registration ? "border-primary text-primary dark:border-[#eb766a] dark:text-[#eb766a]" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-              >
-                Create End-User account
-              </button>
-            </div>
-            <form onSubmit={submit} className="pt-7">
-              <div className="grid h-10 w-10 place-items-center rounded-[5px] border border-border dark:border-border bg-muted/50 text-primary dark:text-[#eb766a]">
-                {registration ? <UserPlus className="h-5 w-5" /> : <ShieldCheck className="h-5 w-5" />}
-              </div>
-              <p className="mt-5 text-[10px] font-bold uppercase tracking-[0.16em] text-[#9a6d19] dark:text-[#f0c36a]">
-                {registration ? "First-time access" : "Welcome back"}
-              </p>
-              <h2 className="mt-2 font-display text-2xl font-semibold tracking-[-0.02em] text-foreground">
-                {registration ? "Create your End-User account" : "Access your workspace"}
-              </h2>
-              <p className="mt-3 text-sm leading-6 text-muted-foreground">
-                {registration ? "Use your work email and a strong password. New profiles begin as End-Users; an administrator assigns elevated roles when authorised." : "Use the email and password registered for your ProcureWise account, or click a standardized demo role below."}
-              </p>
-              {!registration && (
-                <div className="mt-4 rounded-lg border border-border/80 bg-muted/30 p-2.5">
-                  <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Quick Demo Roles (Password: Password123!)</p>
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {[
-                      { role: "End-User", email: "enduser.demo@bsc.edu.ph" },
-                      { role: "PO", email: "officer.demo@bsc.edu.ph" },
-                      { role: "Staff", email: "staff.demo@bsc.edu.ph" },
-                      { role: "BAC", email: "bac.demo@bsc.edu.ph" },
-                      { role: "HoPE", email: "hope.demo@bsc.edu.ph" },
-                      { role: "Budget", email: "budget.demo@bsc.edu.ph" },
-                    ].map((d) => (
-                      <button
-                        key={d.email}
-                        type="button"
-                        onClick={() => {
-                          setEmail(d.email);
-                          setPassword("Password123!");
-                          setTouched({ email: true, password: true });
-                        }}
-                        className={`rounded-[4px] border px-2 py-1 text-[11px] font-medium transition ${
-                          email === d.email
-                            ? "border-[#881337] bg-[#881337]/15 text-[#881337] dark:border-[#fda4af] dark:text-[#fda4af]"
-                            : "border-border bg-card text-foreground hover:border-[#881337]/50"
-                        }`}
-                      >
-                        {d.role}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+            )}
+
+            <div>
+              <Label htmlFor="access-email" className="mb-1.5 block text-base font-bold text-slate-900 dark:text-white">
+                Work Email
+              </Label>
+              <Input
+                id="access-email"
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                onBlur={() => setTouched((current) => ({ ...current, email: true }))}
+                placeholder="name@bsc.edu.ph"
+                required
+                className={`min-h-12 text-base ${emailError ? "border-red-500 focus-visible:ring-red-500" : ""}`}
+                autoComplete="email"
+                aria-invalid={Boolean(emailError)}
+                aria-describedby={emailError ? "access-email-error" : undefined}
+              />
+              {emailError && (
+                <p id="access-email-error" className="mt-1 text-sm font-medium text-red-600 dark:text-red-400">
+                  {emailError}
+                </p>
               )}
-              <div className="mt-6 grid gap-4">
-                {registration && (
-                  <div>
-                    <Label htmlFor="access-name" className="text-xs font-semibold text-foreground">Full name</Label>
-                    <Input id="access-name" value={fullName} onChange={(event) => setFullName(event.target.value)} required className="mt-1.5 h-10 border border-border dark:border-border bg-background dark:bg-[#151c24] text-foreground placeholder:text-muted-foreground" autoComplete="name" />
-                  </div>
-                )}
-                {registration && (
-                  <div>
-                    <Label htmlFor="access-office" className="text-xs font-semibold text-foreground">Office / Unit</Label>
-                    <div className="mt-1.5">
-                      <OfficeSelect
-                        id="access-office"
-                        value={officeName}
-                        valueMode="name"
-                        onChange={setOfficeName}
-                        placeholder="Search and select your office or unit"
-                        triggerClassName="h-10 text-xs border border-border dark:border-border bg-background dark:bg-[#151c24]"
-                      />
-                    </div>
-                  </div>
-                )}
-                <div>
-                  <Label htmlFor="access-email" className="text-xs font-semibold text-foreground">Work email</Label>
-                  <Input id="access-email" type="email" value={email} onChange={(event) => setEmail(event.target.value)} onBlur={() => setTouched((current) => ({ ...current, email: true }))} required className={`mt-1.5 h-10 border border-border dark:border-border bg-background dark:bg-[#151c24] text-foreground placeholder:text-muted-foreground ${emailError ? "border-red-500 focus-visible:ring-red-500" : ""}`} autoComplete="email" aria-invalid={Boolean(emailError)} aria-describedby={emailError ? "access-email-error" : undefined} />
-                  {emailError && <p id="access-email-error" className="mt-1 text-xs text-red-600 dark:text-red-400">{emailError}</p>}
-                </div>
-                <div>
-                  <Label htmlFor="access-password" className="text-xs font-semibold text-foreground">Password</Label>
-                  <div className="relative mt-1.5">
-                    <Input id="access-password" type={showPassword ? "text" : "password"} value={password} onChange={(event) => setPassword(event.target.value)} onBlur={() => setTouched((current) => ({ ...current, password: true }))} required minLength={6} className={`h-10 pr-10 border border-border dark:border-border bg-background dark:bg-[#151c24] text-foreground placeholder:text-muted-foreground ${passwordError ? "border-red-500 focus-visible:ring-red-500" : ""}`} autoComplete={registration ? "new-password" : "current-password"} aria-invalid={Boolean(passwordError)} aria-describedby={passwordError ? "access-password-error" : undefined} />
-                    <button type="button" onClick={() => setShowPassword((visible) => !visible)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus:outline-none" aria-label={showPassword ? "Hide password" : "Show password"} title={showPassword ? "Hide password" : "Show password"}>
-                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
-                  {passwordError && <p id="access-password-error" className="mt-1 text-xs text-red-600 dark:text-red-400">{passwordError}</p>}
-                </div>
-              </div>
-              <Button type="submit" disabled={loading || isSubmitting || isRecovering} className="mt-7 h-10 w-full rounded-[4px] bg-[#7b1e1e] text-sm font-semibold text-white hover:bg-[#641818] dark:bg-[#9a2828] dark:hover:bg-[#852020] focus:outline-none">
-                {(loading || isSubmitting) ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : registration ? <UserPlus className="mr-2 h-4 w-4" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
-                {isSubmitting ? "Signing in…" : registration ? "Create End-User account" : "Sign in securely"}
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-              {!registration && credentialMismatch && (
-                <div className="mt-4 rounded-[4px] border border-amber-500/40 bg-amber-500/10 p-3.5 text-xs text-amber-900 dark:text-amber-200">
-                  <div className="flex items-start gap-2">
-                    <Info className="h-4 w-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
-                    <div>
-                      <p className="font-semibold text-foreground">Password mismatch or login issues?</p>
-                      <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
-                        If you previously registered or your password isn&apos;t matching what was saved, you can set your account password directly to what you typed above and sign in now.
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    type="button"
-                    onClick={syncPasswordAndSignIn}
-                    disabled={isSubmitting || isRecovering}
-                    className="mt-3 h-8 w-full rounded-[4px] bg-amber-700 text-xs font-semibold text-white hover:bg-amber-800 dark:bg-amber-600 dark:hover:bg-amber-700 focus:outline-none"
-                  >
-                    {(isSubmitting || isRecovering) ? <LoaderCircle className="mr-2 h-3.5 w-3.5 animate-spin" /> : <ShieldCheck className="mr-2 h-3.5 w-3.5" />}
-                    Sync entered password & sign in now
-                  </Button>
-                </div>
-              )}
-              {!registration && (
-                <div className="mt-4 flex flex-col gap-2">
+            </div>
+
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <Label htmlFor="access-password" className="text-base font-bold text-slate-900 dark:text-white">
+                  Password
+                </Label>
+                {!registration && (
                   <button
                     type="button"
                     onClick={recoverPassword}
                     disabled={isRecovering || isSubmitting}
-                    className="flex w-full items-center justify-center text-xs font-semibold text-primary hover:underline dark:text-[#eb766a] focus:outline-none"
+                    className="text-sm font-bold text-[#881337] hover:underline dark:text-rose-400"
                   >
-                    {isRecovering && <LoaderCircle className="mr-2 h-3.5 w-3.5 animate-spin" />}
-                    Forgot password?
+                    {isRecovering ? "Sending..." : "Forgot?"}
                   </button>
-                </div>
+                )}
+              </div>
+              <div className="relative">
+                <Input
+                  id="access-password"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  onBlur={() => setTouched((current) => ({ ...current, password: true }))}
+                  placeholder="Enter your password"
+                  required
+                  minLength={6}
+                  className={`min-h-12 pr-12 text-base ${passwordError ? "border-red-500 focus-visible:ring-red-500" : ""}`}
+                  autoComplete={registration ? "new-password" : "current-password"}
+                  aria-invalid={Boolean(passwordError)}
+                  aria-describedby={passwordError ? "access-password-error" : undefined}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  className="absolute right-1.5 top-1/2 flex min-h-10 min-w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-[#881337] dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-rose-400"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  title={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                </button>
+              </div>
+              {passwordError && (
+                <p id="access-password-error" className="mt-1 text-sm font-medium text-red-600 dark:text-red-400">
+                  {passwordError}
+                </p>
               )}
-            </form>
-            <p className="mt-6 border-t border-border pt-4 text-center text-[11px] leading-5 text-muted-foreground">
-              Authentication is handled by Supabase Auth. ProcureWise stores only the role-gated profile data needed for procurement workflow controls.
-            </p>
-          </section>
-        </div>
+            </div>
+
+            <Button
+              type="submit"
+              disabled={loading || isSubmitting || isRecovering}
+              className="mt-2 min-h-12 w-full rounded-xl bg-[#881337] text-base font-bold text-white hover:bg-[#6b0f2b]"
+            >
+              {loading || isSubmitting ? (
+                <LoaderCircle className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" />
+              ) : registration ? (
+                <UserPlus className="mr-2 h-5 w-5" aria-hidden="true" />
+              ) : (
+                <ShieldCheck className="mr-2 h-5 w-5" aria-hidden="true" />
+              )}
+              <span>
+                {isSubmitting ? "Signing in..." : registration ? "Create Account" : "Sign In"}
+              </span>
+              <ArrowRight className="ml-2 h-5 w-5" aria-hidden="true" />
+            </Button>
+
+            {!registration && credentialMismatch && (
+              <div className="rounded-xl border-2 border-[#fcd34d] bg-[#fef3c7]/80 p-3.5 text-sm text-[#92400e] dark:border-amber-700/70 dark:bg-amber-950/40 dark:text-amber-200">
+                <div className="flex items-start gap-2">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0" />
+                  <p className="font-semibold">
+                    Password mismatch? You can sync your account password to what you typed above.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  onClick={syncPasswordAndSignIn}
+                  disabled={isSubmitting || isRecovering}
+                  className="mt-3 min-h-11 w-full rounded-xl bg-amber-700 text-sm font-bold text-white hover:bg-amber-800"
+                >
+                  Sync Entered Password &amp; Sign In
+                </Button>
+              </div>
+            )}
+          </form>
+
+          {/* Collapsible Defense Demo Accounts Drawer (Gov Navy) */}
+          {!registration && (
+            <details className="mt-6 rounded-xl border border-[#93c5fd] bg-[#eff6ff] px-4 py-3 dark:border-blue-800 dark:bg-[#1e3a5f]/30">
+              <summary className="cursor-pointer list-none text-sm font-bold text-[#1e3a5f] dark:text-blue-200">
+                ▸ Defense Demo Accounts (6 roles)
+              </summary>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {[
+                  { role: "End-User", email: "enduser.demo@bsc.edu.ph" },
+                  { role: "PO", email: "officer.demo@bsc.edu.ph" },
+                  { role: "Staff", email: "staff.demo@bsc.edu.ph" },
+                  { role: "BAC", email: "bac.demo@bsc.edu.ph" },
+                  { role: "HoPE", email: "hope.demo@bsc.edu.ph" },
+                  { role: "Budget", email: "budget.demo@bsc.edu.ph" },
+                ].map((d) => (
+                  <button
+                    key={d.email}
+                    type="button"
+                    onClick={() => {
+                      setEmail(d.email);
+                      setPassword("Password123!");
+                      setTouched({ email: true, password: true });
+                    }}
+                    className={`min-h-9 rounded-lg border px-3 text-xs font-bold transition-colors ${
+                      email === d.email
+                        ? "border-[#881337] bg-[#881337] text-white"
+                        : "border-[#93c5fd] bg-white text-[#1e3a5f] hover:bg-[#e0f2fe] dark:border-blue-700 dark:bg-slate-900 dark:text-blue-200"
+                    }`}
+                  >
+                    {d.role}
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
+        </section>
       </main>
     </div>
   );
