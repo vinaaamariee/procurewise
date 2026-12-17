@@ -226,8 +226,9 @@ html[data-appearance-theme="dark"] {
     font-size: 0.75rem !important;
   }
   .text-\[10px\] {
-    font-size: 0.8125rem !important;
-    letter-spacing: 0.03em;
+    font-size: 0.84375rem !important; /* 13.5px readable floor */
+    line-height: 1.45 !important;
+    letter-spacing: 0.02em;
   }
   .text-\[11px\] {
     font-size: 0.875rem !important;
@@ -266,7 +267,7 @@ html[data-appearance-theme="dark"] {
   }
 
   /* ── 4-tier type scale ── */
-  .t-label   { font-size: 0.72rem; letter-spacing: 0.06em; font-weight: 700; text-transform: uppercase; }
+  .t-label   { font-size: 0.8125rem; letter-spacing: 0.05em; font-weight: 700; text-transform: uppercase; }
   .t-caption { font-size: 0.80rem; line-height: 1.5; }
   .t-body    { font-size: 0.90rem; line-height: 1.6; }
   .t-heading { font-size: 1.05rem; font-weight: 600; line-height: 1.3; }
@@ -1886,4 +1887,80 @@ html[data-appearance-theme="dark"] .border-\[\#881337\] {
 
 .border-\[\#7b1e1e\] {
   border-color: var(--bsc-maroon) !important;
+}
+
+/* ==========================================================================
+   Legacy Secondary Pages — Dark Mode Surface, Ink & Touch-Target Rescue
+   Prevents blinding cream boxes and dark-on-dark ink on older pages
+   (ManagementPages, WorkflowPages, OfficerPrVerificationPage, Catalog, etc.)
+   ========================================================================== */
+
+:is(.dark, [data-appearance-theme="dark"]) .bg-\[\#fffaf0\],
+:is(.dark, [data-appearance-theme="dark"]) .bg-\[\#f9efd7\] {
+  background-color: rgba(180, 83, 9, 0.16) !important;
+}
+
+:is(.dark, [data-appearance-theme="dark"]) .bg-\[\#fbf9f5\],
+:is(.dark, [data-appearance-theme="dark"]) .bg-\[\#fbf9f4\],
+:is(.dark, [data-appearance-theme="dark"]) .bg-\[\#faf7f0\],
+:is(.dark, [data-appearance-theme="dark"]) .bg-\[\#f8f5ee\],
+:is(.dark, [data-appearance-theme="dark"]) .bg-\[\#f5f2eb\],
+:is(.dark, [data-appearance-theme="dark"]) .bg-\[\#f4efe4\] {
+  background-color: #161f2b !important;
+}
+
+:is(.dark, [data-appearance-theme="dark"]) .bg-\[\#fffafa\] {
+  background-color: rgba(190, 18, 60, 0.14) !important;
+}
+
+:is(.dark, [data-appearance-theme="dark"]) .hover\:bg-\[\#fffaf0\]:hover,
+:is(.dark, [data-appearance-theme="dark"]) .hover\:bg-\[\#f9efd7\]:hover {
+  background-color: rgba(180, 83, 9, 0.28) !important;
+}
+
+:is(.dark, [data-appearance-theme="dark"]) .text-\[\#34404e\],
+:is(.dark, [data-appearance-theme="dark"]) .text-\[\#3e4855\],
+:is(.dark, [data-appearance-theme="dark"]) .text-\[\#202833\],
+:is(.dark, [data-appearance-theme="dark"]) .text-\[\#554433\] {
+  color: #f1f5f9 !important;
+}
+
+:is(.dark, [data-appearance-theme="dark"]) .text-\[\#65717e\],
+:is(.dark, [data-appearance-theme="dark"]) .text-\[\#77818d\] {
+  color: #94a3b8 !important;
+}
+
+:is(.dark, [data-appearance-theme="dark"]) .text-\[\#72561d\],
+:is(.dark, [data-appearance-theme="dark"]) .text-\[\#856a35\],
+:is(.dark, [data-appearance-theme="dark"]) .text-\[\#6f5b2a\],
+:is(.dark, [data-appearance-theme="dark"]) .text-\[\#8a6520\] {
+  color: #fcd34d !important;
+}
+
+:is(.dark, [data-appearance-theme="dark"]) .border-\[\#e4d4ae\],
+:is(.dark, [data-appearance-theme="dark"]) .border-\[\#d8c88c\],
+:is(.dark, [data-appearance-theme="dark"]) .border-\[\#e2d5bd\] {
+  border-color: rgba(217, 119, 6, 0.45) !important;
+}
+
+:is(.dark, [data-appearance-theme="dark"]) .border-\[\#ece8df\],
+:is(.dark, [data-appearance-theme="dark"]) .border-\[\#efebe4\],
+:is(.dark, [data-appearance-theme="dark"]) .border-\[\#e2dcd2\],
+:is(.dark, [data-appearance-theme="dark"]) .border-\[\#e5dcce\],
+:is(.dark, [data-appearance-theme="dark"]) .border-\[\#d9ccb9\] {
+  border-color: #334155 !important;
+}
+
+:is(.dark, [data-appearance-theme="dark"]) .divide-\[\#efebe4\] > :not([hidden]) ~ :not([hidden]) {
+  border-color: #334155 !important;
+}
+
+/* Comfortable touch targets on legacy cramped h-7 / h-8 panel buttons */
+.flat-panel button.h-7,
+.flat-panel button.h-8 {
+  min-height: 2.5rem;
+  height: auto;
+  padding-top: 0.45rem;
+  padding-bottom: 0.45rem;
+  border-radius: 0.5rem;
 }
