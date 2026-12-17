@@ -1,0 +1,16 @@
+{
+  "name": "procurewise-yjs-ws",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free self-hosted Yjs WebSocket relay for ProcureWise collaborative document editing",
+  "type": "module",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "scripts": {
+    "start": "HOST=0.0.0.0 y-websocket-server"
+  },
+  "dependencies": {
+    "@y/websocket-server": "^0.1.5"
+  }
+}

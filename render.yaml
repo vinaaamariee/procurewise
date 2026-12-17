@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: procurewise-yjs-ws
+    runtime: node
+    plan: free
+    rootDir: collab-ws
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: HOST
+        value: 0.0.0.0

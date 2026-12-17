@@ -60,9 +60,25 @@ import {
 // ─── Collaboration Setup ─────────────────────────────────────────────────────
 // Free, self-hosted Yjs WebSocket server URL.
 // Start locally with: `pnpm collab:ws` (runs `@y/websocket-server` on port 1234).
-// Override in production via `VITE_YJS_WS_URL=wss://your-yjs-server.example.com`.
-const YJS_WEBSOCKET_URL =
-  import.meta.env.VITE_YJS_WS_URL || "ws://localhost:1234";
+// In production (Vercel), set `VITE_YJS_WS_URL=wss://procurewise-yjs-ws.onrender.com`
+// (accepts https:// too and auto-upgrades it to wss://).
+function resolveYjsWebSocketUrl(): string | null {
+  const configured = (import.meta.env.VITE_YJS_WS_URL as string | undefined)?.trim();
+  if (configured) {
+    return configured
+      .replace(/^https:\/\//i, "wss://")
+      .replace(/^http:\/\//i, "ws://")
+      .replace(/\/+$/, "");
+  }
+  // Avoid mixed-content `ws://localhost:1234` SecurityErrors on HTTPS deployments
+  // when VITE_YJS_WS_URL has not been configured yet; auto-save still works normally.
+  if (typeof window !== "undefined" && window.location.protocol === "https:") {
+    return null;
+  }
+  return "ws://localhost:1234";
+}
+
+const YJS_WEBSOCKET_URL = resolveYjsWebSocketUrl();
 
 // High-contrast cursor palette for live collaborative selections
 const PEER_COLORS = [
@@ -439,9 +455,14 @@ export const CollaborativeEditor: React.FC<CollaborativeEditorProps> = ({
     }
 
     const roomName = `procurewise-doc-${initialDoc.id}`;
-    const wsProvider = new WebsocketProvider(YJS_WEBSOCKET_URL, roomName, doc, {
-      connect: true,
-    });
+    const wsProvider = new WebsocketProvider(
+      YJS_WEBSOCKET_URL ?? "wss://localhost.invalid",
+      roomName,
+      doc,
+      {
+        connect: Boolean(YJS_WEBSOCKET_URL),
+      },
+    );
 
     return { ydoc: doc, provider: wsProvider };
     // eslint-disable-next-line react-hooks/exhaustive-deps
