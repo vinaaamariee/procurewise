@@ -12,6 +12,8 @@ import { BEST_VALUE_CRITERIA, BEST_VALUE_POLICY_CODE, validateBestValueCriteria,
 import { deriveSupplierEvaluationSummary, validateSupplierEvaluationResponses, type SupplierEvaluationAudience } from "../shared/supplierEvaluationForm";
 import { INSTITUTIONAL_OFFICES } from "../shared/institutionalOffices";
 import { sendPrSubmissionNotifications, validatePpmpFileUpload, sendWorkflowNotificationEmail, registerEmailSettingsResolver } from "./services/emailService";
+import { sendNotification } from "./utils/notify";
+import type { NotificationType } from "../drizzle/schema";
 
 let _db: ReturnType<typeof drizzle> | null = null;
 let _pool: Pool | null = null;
@@ -2049,9 +2051,70 @@ async function assertDocumentAccess(entityType: DocumentEntityType, entityId: nu
   return requesterId;
 }
 
+function resolveRealtimeNotificationMeta(input: {
+  kind: WorkflowNotificationKind;
+  entityType: string;
+}): { type: NotificationType; linkUrl: string } {
+  switch (input.entityType) {
+    case "purchase_request":
+      if (input.kind === "correction") {
+        return { type: "approval", linkUrl: "/purchase-requests" };
+      }
+      if (input.kind === "action_required") {
+        return { type: "approval", linkUrl: "/officer/pr-verification" };
+      }
+      return { type: "info", linkUrl: "/purchase-requests" };
+    case "pre_canvass":
+    case "abstract_of_canvass":
+    case "quotation_abstract":
+      return { type: "rfq", linkUrl: "/officer/aoq" };
+    case "rfq":
+    case "rfq_distribution":
+      return { type: "rfq", linkUrl: "/officer/rfq-distribution" };
+    case "bac_transmittal":
+      return { type: "approval", linkUrl: "/officer/bac-resolution" };
+    case "letter_of_notice":
+      return { type: "approval", linkUrl: "/officer/notices" };
+    case "purchase_order":
+      return { type: "approval", linkUrl: "/purchase-orders" };
+    case "delivery_receipt":
+      return { type: "info", linkUrl: "/officer/delivery-monitoring" };
+    case "pmr_log":
+      return { type: "info", linkUrl: "/pmr-registry" };
+    case "document":
+      return { type: "document", linkUrl: "/documents" };
+    default:
+      return {
+        type:
+          input.kind === "action_required" || input.kind === "correction"
+            ? "approval"
+            : input.kind === "document"
+              ? "document"
+              : "info",
+        linkUrl: "/notifications",
+      };
+  }
+}
+
 export async function createWorkflowNotification(input: { recipientUserId: number; kind: WorkflowNotificationKind; title: string; body: string; entityType: string; entityId: number }) {
   const db = await requireDb();
   await db.insert(workflowNotifications).values(input);
+
+  // Mirror into `procurewise.notifications` (published to `supabase_realtime`)
+  // so the top-right NotificationBell and Sonner toasts update live with 1-click deep links.
+  try {
+    const { type, linkUrl } = resolveRealtimeNotificationMeta(input);
+    await sendNotification({
+      db,
+      userId: input.recipientUserId,
+      type,
+      title: input.title,
+      message: input.body,
+      linkUrl,
+    });
+  } catch (err) {
+    console.warn("[ProcureWise Realtime Notification Warning] Failed to mirror workflow notification:", err);
+  }
 
   // Non-blocking email dispatch to the recipient's personal account
   try {

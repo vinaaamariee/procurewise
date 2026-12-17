@@ -2193,6 +2193,50 @@ async function sendWorkflowNotificationEmail(payload) {
   }
 }
 
+// server/utils/notify.ts
+async function sendNotification({
+  db,
+  userId,
+  type = "info",
+  title,
+  message,
+  linkUrl = null
+}) {
+  const [created] = await db.insert(notifications).values({
+    userId,
+    type,
+    title,
+    message,
+    linkUrl
+  }).returning();
+  return created;
+}
+async function notifyUsers({
+  db,
+  userIds,
+  excludeUserId,
+  type = "info",
+  title,
+  message,
+  linkUrl = null
+}) {
+  const uniqueRecipients = Array.from(new Set(userIds)).filter(
+    (id) => Number.isInteger(id) && id > 0 && id !== excludeUserId
+  );
+  if (uniqueRecipients.length === 0) {
+    return [];
+  }
+  return db.insert(notifications).values(
+    uniqueRecipients.map((userId) => ({
+      userId,
+      type,
+      title,
+      message,
+      linkUrl
+    }))
+  ).returning();
+}
+
 // server/db.ts
 var _db = null;
 var _pool = null;
@@ -3795,9 +3839,58 @@ async function assertDocumentAccess(entityType, entityId, user, db) {
   if (normalizeProcurementRole(user.role) === "end_user" && requesterId !== user.id) throw new Error("End-Users may upload documents only to their own procurement records.");
   return requesterId;
 }
+function resolveRealtimeNotificationMeta(input) {
+  switch (input.entityType) {
+    case "purchase_request":
+      if (input.kind === "correction") {
+        return { type: "approval", linkUrl: "/purchase-requests" };
+      }
+      if (input.kind === "action_required") {
+        return { type: "approval", linkUrl: "/officer/pr-verification" };
+      }
+      return { type: "info", linkUrl: "/purchase-requests" };
+    case "pre_canvass":
+    case "abstract_of_canvass":
+    case "quotation_abstract":
+      return { type: "rfq", linkUrl: "/officer/aoq" };
+    case "rfq":
+    case "rfq_distribution":
+      return { type: "rfq", linkUrl: "/officer/rfq-distribution" };
+    case "bac_transmittal":
+      return { type: "approval", linkUrl: "/officer/bac-resolution" };
+    case "letter_of_notice":
+      return { type: "approval", linkUrl: "/officer/notices" };
+    case "purchase_order":
+      return { type: "approval", linkUrl: "/purchase-orders" };
+    case "delivery_receipt":
+      return { type: "info", linkUrl: "/officer/delivery-monitoring" };
+    case "pmr_log":
+      return { type: "info", linkUrl: "/pmr-registry" };
+    case "document":
+      return { type: "document", linkUrl: "/documents" };
+    default:
+      return {
+        type: input.kind === "action_required" || input.kind === "correction" ? "approval" : input.kind === "document" ? "document" : "info",
+        linkUrl: "/notifications"
+      };
+  }
+}
 async function createWorkflowNotification(input) {
   const db = await requireDb();
   await db.insert(workflowNotifications).values(input);
+  try {
+    const { type, linkUrl } = resolveRealtimeNotificationMeta(input);
+    await sendNotification({
+      db,
+      userId: input.recipientUserId,
+      type,
+      title: input.title,
+      message: input.body,
+      linkUrl
+    });
+  } catch (err) {
+    console.warn("[ProcureWise Realtime Notification Warning] Failed to mirror workflow notification:", err);
+  }
   try {
     const [recipient] = await db.select({ id: users.id, name: users.name, email: users.email }).from(users).where(eq(users.id, input.recipientUserId)).limit(1);
     if (recipient?.email) {
@@ -6761,50 +6854,6 @@ var VERSION_LABELS = {
   manual: "Manual Save",
   restoreBackup: "Backup before restore"
 };
-
-// server/utils/notify.ts
-async function sendNotification({
-  db,
-  userId,
-  type = "info",
-  title,
-  message,
-  linkUrl = null
-}) {
-  const [created] = await db.insert(notifications).values({
-    userId,
-    type,
-    title,
-    message,
-    linkUrl
-  }).returning();
-  return created;
-}
-async function notifyUsers({
-  db,
-  userIds,
-  excludeUserId,
-  type = "info",
-  title,
-  message,
-  linkUrl = null
-}) {
-  const uniqueRecipients = Array.from(new Set(userIds)).filter(
-    (id) => Number.isInteger(id) && id > 0 && id !== excludeUserId
-  );
-  if (uniqueRecipients.length === 0) {
-    return [];
-  }
-  return db.insert(notifications).values(
-    uniqueRecipients.map((userId) => ({
-      userId,
-      type,
-      title,
-      message,
-      linkUrl
-    }))
-  ).returning();
-}
 
 // server/collabDocsRouter.ts
 var tiptapJsonSchema = z2.object({ type: z2.literal("doc") }).passthrough().transform((value) => value);
