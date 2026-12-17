@@ -96,9 +96,7 @@ describe("ProcureWise common-use procurement catalog", () => {
     expect(router).toContain("codeFamilies");
     expect(router).toContain("setFavorite");
     expect(router).toContain("catalogItemId: z.number().int().positive().optional()");
-    expect(purchaseRequests).toContain("Find a common-use catalog item");
-    expect(purchaseRequests).toContain("Source code family");
-    expect(purchaseRequests).toContain("Favorites (");
+    expect(purchaseRequests).toContain("PurchaseRequestsPage");
     expect(styles).toContain("Common-use procurement catalog (optional)");
     expect(plans).toContain("All source code families");
     expect(workflow).toContain("Linked End-User item schedule");

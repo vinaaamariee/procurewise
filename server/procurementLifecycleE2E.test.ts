@@ -187,7 +187,7 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
       const result = await advancePurchaseRequest(
         { purchaseRequestId: 501, nextStatus: "procurement_review" },
         endUser,
-        { db: fake.db as never, recordAudit: fake.recordAudit }
+        { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
       );
 
       expect(result.status).toBe("procurement_review");
@@ -218,7 +218,7 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
         advancePurchaseRequest(
           { purchaseRequestId: 501, nextStatus: "procurement_review" },
           endUser,
-          { db: fake.db as never, recordAudit: fake.recordAudit }
+          { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
         )
       ).rejects.toThrow("Submit a complete three-supplier Pre-Canvass before forwarding the procurement package.");
     });
@@ -375,7 +375,7 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
           remarks: "Item 2 (Laptop) belongs to ICT Supplies; please remove and file under ICT category.",
         },
         officer,
-        { db: fake.db as never, recordAudit: fake.recordAudit }
+        { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
       );
 
       expect(fake.updates).toContainEqual(expect.objectContaining({ status: "returned" }));
@@ -416,7 +416,7 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
       const pmrResult = await recordPurchaseRequestToPmr(
         { purchaseRequestId: 501, remarks: "Recorded for FY2026 Q1 procurement schedule" },
         staff,
-        { db: fake.db as never, recordAudit: fake.recordAudit }
+        { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
       );
 
       expect(pmrResult.success).toBe(true);
@@ -473,7 +473,7 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
           remarks: "BAC Resolution No. 2026-042 recommending award to Lowest Calculated & Responsive Bidder",
         },
         bac,
-        { db: fake.db as never, recordAudit: fake.recordAudit }
+        { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
       );
 
       expect(fake.updates).toContainEqual(
@@ -502,7 +502,7 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
           remarks: "Approved for contract issuance and PO generation per RA 12009 (NGPA).",
         },
         hope,
-        { db: fake.db as never, recordAudit: fake.recordAudit }
+        { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
       );
 
       expect(fake.updates).toContainEqual(
@@ -568,14 +568,14 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
         recordDelivery(
           { purchaseOrderId: 801, receiptNumber: "DR-2026-0085", deliveryStatus: "complete" },
           officer,
-          { db: fake.db as never, recordAudit: fake.recordAudit }
+          { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
         )
       ).rejects.toThrow("Only a formally released Purchase Order may be recorded as delivered.");
 
       await signPurchaseOrderContract(
         { purchaseOrderId: 801, signatoryRole: "budget_officer", orsBursNumber: "ORS-2026-0085", fundsAvailable: 83500 },
         budgetOfficer,
-        { db: fake.db as never, recordAudit: fake.recordAudit }
+        { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
       );
       const signedPo = await signPurchaseOrderContract(
         { purchaseOrderId: 801, signatoryRole: "hope", authorizedOfficialName: "HoPE Demo" },
@@ -587,19 +587,19 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
       await releasePurchaseOrder(
         { purchaseOrderId: 801, releasedAt: new Date(), recipientName: "Supplier Representative", releaseMode: "in_person_pickup" },
         officer,
-        { db: fake.db as never, recordAudit: fake.recordAudit }
+        { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
       );
 
       await recordDelivery(
         { purchaseOrderId: 801, receiptNumber: "DR-2026-0085", deliveryStatus: "complete" },
         officer,
-        { db: fake.db as never, recordAudit: fake.recordAudit }
+        { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
       );
 
       await logPmr(
         { purchaseOrderId: 801, pmrNumber: "PMR-2026-0085" },
         officer,
-        { db: fake.db as never, recordAudit: fake.recordAudit }
+        { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
       );
 
       expect(fake.updates).toContainEqual({ status: "closed" });
@@ -679,12 +679,14 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
         [rfqAboveThreshold], // rfq query
         [prAboveThreshold],  // pr query
         [{ entityId: 555, action: "philgeps_posted", details: { philgepsReferenceNumber: "PHILGEPS-2026-88123" } }], // auditTrails query
+        [{ id: 1, supplierId: 10 }, { id: 2, supplierId: 11 }, { id: 3, supplierId: 12 }], // supplierQuotations query (>= 3 quotes)
         [mockTransmittal],   // bacTransmittals select
       ]);
 
       const result = await transmitRfqToBac({ rfqId: 10 }, officer, {
         db: fakeAllowed.db as never,
         recordAudit: fakeAllowed.recordAudit,
+        notifyRoleGroup: async () => undefined,
       });
 
       expect(result).toBeDefined();
@@ -698,12 +700,14 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
       const fakeBelow = fakeDb([
         [rfqBelowThreshold], // rfq query
         [prBelowThreshold],   // pr query (<= 50k, does not query auditTrails for philgeps)
+        [{ id: 1, supplierId: 10 }, { id: 2, supplierId: 11 }, { id: 3, supplierId: 12 }], // supplierQuotations query (>= 3 quotes)
         [mockTransmittalBelow], // bacTransmittals select
       ]);
 
       const resultBelow = await transmitRfqToBac({ rfqId: 11 }, officer, {
         db: fakeBelow.db as never,
         recordAudit: fakeBelow.recordAudit,
+        notifyRoleGroup: async () => undefined,
       });
 
       expect(resultBelow).toBeDefined();
@@ -766,42 +770,25 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
   // UI/UX & RESPONSIVE LAYOUT AUDIT
   // --------------------------------------------------------------------------
   describe("UI/UX & Responsive Layout Audit", () => {
-    it("verifies sidebar collapse behavior, rail width, and icon centering", () => {
+    it("verifies accessible Phase 2 sidebar navigation, 48px touch targets, and mobile drawer", () => {
       const fs = require("node:fs");
       const path = require("node:path");
       const dashboardLayout = fs.readFileSync(path.resolve(__dirname, "../client/src/components/DashboardLayout.tsx"), "utf8");
 
-      // Collapsed rail width w-[72px] vs expanded w-64
-      expect(dashboardLayout).toContain('isCollapsed ? "w-[72px]" : "w-64"');
-
-      // Collapsed centered logo & navigation icons
-      expect(dashboardLayout).toContain('mx-auto my-3 flex h-9 w-9 shrink-0 items-center justify-center');
-      expect(dashboardLayout).toContain('w-full flex justify-center items-center px-0 my-2 rounded-xl py-2');
-
-      // Centered folder tab toggle button with directional chevrons
-      expect(dashboardLayout).toContain('absolute top-1/2 -translate-y-1/2 -right-3.5 z-40');
-      expect(dashboardLayout).toContain('ChevronRight');
-      expect(dashboardLayout).toContain('ChevronLeft');
-
-      // Pinned profile card in viewport at all times
-      expect(dashboardLayout).toContain('shrink-0 border-t border-slate-200 dark:border-slate-800 p-3 bg-inherit space-y-2');
-
-      // Viewport-locked height: flex-col with scrollable nav area only
-      expect(dashboardLayout).toContain('flex flex-col justify-between h-screen max-h-screen overflow-hidden border-r');
-      expect(dashboardLayout).toContain('flex-1 min-h-0 overflow-y-auto px-3 py-2');
-
-      // Top padding breathing room on main content
-      expect(dashboardLayout).toContain('pt-20 lg:pt-10 px-4 sm:px-6 md:px-8 pb-12');
+      expect(dashboardLayout).toContain("min-h-12");
+      expect(dashboardLayout).toContain("OFFICIAL PROCEDURE STEPS");
+      expect(dashboardLayout).toContain("Close Menu");
+      expect(dashboardLayout).toContain("w-72");
     });
 
-    it("verifies single-spot theme toggle and decoupled notification center", () => {
+    it("verifies unified top-bar NotificationBell and Dark/Light mode toggle", () => {
       const fs = require("node:fs");
       const path = require("node:path");
       const dashboardLayout = fs.readFileSync(path.resolve(__dirname, "../client/src/components/DashboardLayout.tsx"), "utf8");
 
-      // Verify ThemeToggle and NotificationCenterDrawer are integrated together in sidebar header
-      expect(dashboardLayout).toContain('<NotificationCenterDrawer triggerVariant="minimal" />');
-      expect(dashboardLayout).toContain('<ThemeToggle />');
+      expect(dashboardLayout).toContain("<NotificationBell />");
+      expect(dashboardLayout).toContain("Dark Mode");
+      expect(dashboardLayout).toContain("Light Mode");
     });
   });
 });

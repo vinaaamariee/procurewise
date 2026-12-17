@@ -1707,7 +1707,8 @@ export async function transmitRfqToBac(
     },
   });
 
-  await notifyRoles(["bac", "bac_secretariat"], {
+  const notifyRoleGroup = options?.notifyRoleGroup ?? notifyRoles;
+  await notifyRoleGroup(["bac", "bac_secretariat"], {
     kind: "action_required",
     title: `RFQ Package Transmitted to BAC (${transmittalNumber})`,
     body: `Procurement Officer transmitted retrieved RFQ quotations for PR ${pr?.prNumber ?? ""}. Ready for AOQ creation.`,
@@ -2813,7 +2814,8 @@ export async function returnPurchaseRequestForRevision(
   }
 
   // 2. Also broadcast role notification to active procurement officers and staff
-  await notifyRoles(["procurement_staff"], {
+  const notifyRoleGroup = options?.notifyRoleGroup ?? notifyRoles;
+  await notifyRoleGroup(["procurement_staff"], {
     kind: "status_change",
     title: `Purchase Request ${pr.prNumber} Returned for Revision`,
     body: input.remarks || input.reason,

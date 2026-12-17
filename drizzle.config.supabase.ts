@@ -8,6 +8,7 @@ export default defineConfig({
   schema: "./drizzle/schema.ts",
   out: "./drizzle/pg-migrations",
   dialect: "postgresql",
+  schemaFilter: ["procurewise"],
   dbCredentials: { url: connectionString },
   strict: true,
   verbose: true,

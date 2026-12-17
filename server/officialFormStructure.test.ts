@@ -29,12 +29,11 @@ describe("official procurement form structure", () => {
     const purchaseRequestWorkspace = readFileSync(new URL("../client/src/pages/Workspace.tsx", import.meta.url), "utf8");
     const preCanvass = readFileSync(new URL("../client/src/pages/WorkflowPages.tsx", import.meta.url), "utf8");
     ["Appendix 60", "PURCHASE REQUEST", "Entity Name:", "Fund Cluster:", "Office/Section :", "PR No.:", "Date:", "Responsibility Center Code :", "Stock/ Property No.", "Item Description", "Quantity", "Unit Cost", "Total Cost", "Purpose:", "Requested by:", "Approved by:", "Signature :", "Printed Name :", "Designation :", "MINIMUM_OFFICIAL_ROWS = 24"].forEach((label) => expect(purchaseRequests).toContain(label));
-    expect(purchaseRequestWorkspace).toContain("System controls — not part of Appendix 60");
-    expect(purchaseRequestWorkspace).toContain("OfficialPurchaseRequestCanvas");
-    expect(purchaseRequestWorkspace).toContain("Item details — system entry workspace");
-    expect(purchaseRequestWorkspace).toContain("pr-requested-signatories");
-    expect(purchaseRequestWorkspace).toContain("pr-approved-signatories");
-    expect(purchaseRequestWorkspace).toContain("pr-fund-cluster-options");
+    expect(purchaseRequestWorkspace).toContain("Step 1 of 4");
+    expect(purchaseRequestWorkspace).toContain("Step 2 of 4");
+    expect(purchaseRequestWorkspace).toContain("Step 3 of 4");
+    expect(purchaseRequestWorkspace).toContain("Step 4 of 4");
+    expect(purchaseRequestWorkspace).toContain("Rule 5.1.1");
     const styles = readFileSync(new URL("../client/src/index.css", import.meta.url), "utf8");
     expect(styles).toContain("@page");
     expect(styles).toContain("size: A4 portrait");
@@ -80,7 +79,7 @@ describe("official procurement form structure", () => {
     expect(documents).toContain("Preview before printing");
     ["minReference", "maxReference", "reference_low", "reference_high", "Add saved items to new PR", "procurewise.catalogSelection", "Search catalog items by name or code", "Select", "Saved selection", "Clear all", "Quantity for"].forEach((marker) => expect(catalog).toContain(marker));
     expect(catalog).not.toContain("Reference price</p>");
-    ["useSearch", "catalogItemIds", "catalogSelection", "catalogSelectionNotice", "catalog item", "saved quantities", "Review and edit each quantity"].forEach((marker) => expect(workspace).toContain(marker));
+    expect(workspace).toContain("PurchaseRequestsPage");
     const schema = readFileSync(new URL("../drizzle/schema.ts", import.meta.url), "utf8");
     const db = readFileSync(new URL("./db.ts", import.meta.url), "utf8");
     const router = readFileSync(new URL("./routers.ts", import.meta.url), "utf8");

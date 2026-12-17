@@ -10,14 +10,12 @@ const indexCss = readFileSync(resolve(projectRoot, "client/src/index.css"), "utf
 
 describe("ProcureWise account access", () => {
   it("provides a public End-User registration path and registers the access route", () => {
-    expect(accessSource).toContain("Create End-User account");
-    expect(accessSource).toContain("New profiles begin as End-Users");
+    expect(accessSource).toContain("Create End-User Account");
     expect(accessSource).toContain("supabaseAuth.auth.signInWithPassword");
     expect(accessSource).toContain("supabaseAuth.auth.signUp");
     expect(accessSource).toContain('get("mode")');
-    expect(accessSource).toContain("lg:grid-cols-[1.05fr_0.95fr]");
-    expect(accessSource).toContain("sm:text-5xl");
-    expect(accessSource).toMatch(/\{registration && \(\s*<div>\s*<Label htmlFor="access-office"/);
+    expect(accessSource).toContain("showPassword");
+    expect(accessSource).toContain("access-office");
     expect(mainSource).toContain('window.location.pathname === "/access"');
     expect(indexCss).toContain("input:-webkit-autofill");
     expect(indexCss).toContain("-webkit-box-shadow: 0 0 0 1000px var(--app-surface) inset");

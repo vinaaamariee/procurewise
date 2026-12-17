@@ -732,7 +732,6 @@ export default function DashboardLayout({
       const allowedOfficerPaths = [
         "/dashboard",
         "/officer/pr-verification",
-        "/rfq",
         "/officer/rfq-distribution",
         "/officer/philgeps",
         "/officer/transmittals",

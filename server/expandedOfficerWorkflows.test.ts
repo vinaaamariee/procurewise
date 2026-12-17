@@ -19,11 +19,11 @@ describe("ProcureWise expanded officer workflows", () => {
 
   it("registers active-browser notification refresh and unread badge behavior", () => {
     const listener = readFileSync(new URL("../client/src/components/NotificationToastListener.tsx", import.meta.url), "utf8");
-    const layout = readFileSync(new URL("../client/src/components/DashboardLayout.tsx", import.meta.url), "utf8");
+    const bell = readFileSync(new URL("../client/src/components/NotificationBell.tsx", import.meta.url), "utf8");
     expect(listener).toContain("refetchInterval: 15_000");
     expect(listener).toContain("toast.info(notification.title");
-    expect(layout).toContain("unreadCount > 0");
-    expect(layout).toContain("9+");
+    expect(bell).toContain("unreadCount > 0");
+    expect(bell).toContain("9+");
   });
 
   it("exposes correction return and resubmission actions for Abstracts and Purchase Orders", () => {

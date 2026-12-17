@@ -147,8 +147,8 @@ describe("Procurement Officer RBAC & Section 5.1.1 Mandate Boundaries", () => {
       /allowedOfficerPaths\s*=\s*\[[^\]]*"\/rfq"[^\]]*\]/
     );
 
-    // 3. Notification Center is standalone and independent from Help & Support
-    expect(dashboardLayout).toContain("NotificationCenterDrawer");
+    // 3. Notification Bell is standalone and independent from Help & Support
+    expect(dashboardLayout).toContain("NotificationBell");
     expect(dashboardLayout).toContain("HelpSupportDialog");
     // Help & Support must NOT link to notifications
     expect(dashboardLayout).not.toMatch(/onClick=\{[^}]*setLocation\("\/notifications"\)[^}]*\}\s*className="[^"]*"\s*>\s*<span[^>]*>\s*<LifeBuoy/);
