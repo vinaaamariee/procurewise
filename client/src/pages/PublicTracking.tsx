@@ -240,24 +240,24 @@ export default function PublicTrackingPage() {
 
       <main id="main-content" className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
         {/* ------------------------------ Search ------------------------------ */}
-        <section aria-labelledby="page-title" className="rounded-xl border-2 border-border bg-card p-6 sm:p-10">
-          <h1 id="page-title" className="font-display text-3xl font-bold leading-tight text-foreground sm:text-4xl">
-            Check the progress of a purchase request
+        <section aria-labelledby="page-title" className="rounded-2xl border-2 border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 sm:p-8">
+          <span className="inline-flex items-center rounded-lg border border-[#93c5fd] bg-[#e0f2fe]/80 px-3 py-1 text-xs font-bold text-[#1e3a5f] dark:border-blue-800 dark:bg-[#1e3a5f]/40 dark:text-blue-200">
+            No Sign-In Needed
+          </span>
+          <h1 id="page-title" className="mt-3 font-display text-3xl font-extrabold leading-tight text-slate-900 dark:text-white sm:text-4xl">
+            Track a Purchase Request
           </h1>
-          <p className="mt-4 text-lg leading-8 text-foreground">
-            Type or paste the tracking code from your tracking slip. You do not need an account.
+          <p className="mt-2 text-base text-slate-600 dark:text-slate-300">
+            Paste the {STANDARD_CODE_LENGTH}-character code from your tracking slip — spaces and capitals are fine.
           </p>
 
-          <form className="mt-8 space-y-4" onSubmit={handleSubmit} noValidate>
+          <form className="mt-6 space-y-4" onSubmit={handleSubmit} noValidate>
             <div>
-              <label htmlFor={inputId} className="block text-lg font-bold text-foreground">
-                Tracking code
+              <label htmlFor={inputId} className="block text-base font-bold text-slate-900 dark:text-white">
+                Tracking Code
               </label>
-              <p id={hintId} className="mt-2 text-base leading-7 text-foreground/80">
-                You can find it on your slip under <strong>"Tracking Token"</strong>. It has {STANDARD_CODE_LENGTH} letters and
-                numbers, for example <span className="whitespace-nowrap font-mono">3f9a2c71 b8e04d5a …</span>
-                <br />
-                Spaces, dashes, and capital letters are fine — we fix them for you.
+              <p id={hintId} className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Found under <strong>&ldquo;Tracking Token&rdquo;</strong> on your slip (e.g., <span className="font-mono">3f9a2c71b8e04d5a…</span>)
               </p>
               <input
                 ref={inputRef}
