@@ -45,11 +45,11 @@ export function AuditHistoryDrawer({
       <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-lg px-2 py-1.5 text-base font-bold text-[#1e3a5f] dark:text-blue-100 focus-visible:border-[#881337] focus-visible:ring-4 focus-visible:ring-[#881337]/20 outline-none">
         <span className="flex items-center gap-2.5">
           <History className="h-5 w-5 shrink-0 text-[#1e3a5f] dark:text-blue-300" aria-hidden="true" />
-          <span>View Official Tracking Numbers &amp; Activity History (For Audit / COA)</span>
+          <span>Audit History (COA)</span>
         </span>
         <span className="inline-flex min-h-11 shrink-0 items-center rounded-xl border-2 border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 transition-colors group-hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:group-hover:bg-slate-700">
-          <span className="group-open:hidden">Show Details ▼</span>
-          <span className="hidden group-open:inline">Hide Details ▲</span>
+          <span className="group-open:hidden">Show ▼</span>
+          <span className="hidden group-open:inline">Hide ▲</span>
         </span>
       </summary>
 

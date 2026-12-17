@@ -780,9 +780,9 @@ export function PurchaseRequestsPage() {
   return <div className="content-shell">
     <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
       <PageHeader
-        eyebrow="End-User package"
-        title="PPMP-linked Purchase Requests"
-        description="Every Purchase Request must originate from an approved Department PPMP. Establish or link your PPMP first, prepare itemized line items, and complete the preliminary 3-supplier pre-canvass."
+        eyebrow="End-User"
+        title="Purchase Requests"
+        description="Attach your signed PPMP, list items in one category, and submit."
       />
       {!isCreating && (
         <div className="flex items-center gap-2 shrink-0 pt-2">
@@ -1089,10 +1089,10 @@ const BSC_PR_CATEGORIES = [
 const BSC_PR_UNITS = ["Ream", "Box", "Piece", "Pack", "Unit", "Lot", "Set"] as const;
 
 const WIZARD_STEP_TITLES: Record<1 | 2 | 3 | 4, string> = {
-  1: "Upload Your Approved Budget Plan",
-  2: "Select Category and Add Items",
-  3: "Purpose of Request & Market Scoping",
-  4: "Review & Submit: Review Your Request Before Submitting",
+  1: "Upload Signed PPMP",
+  2: "Category & Items",
+  3: "Purpose & Market Scoping",
+  4: "Review & Submit",
 };
 
 const STRICT_PPMP_ACCEPT =

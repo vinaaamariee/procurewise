@@ -213,28 +213,17 @@ export default function Dashboard() {
       {/* =================================================================== */}
       {/* 1. TOP PERSONALIZED HEADER & STATUS PILL                            */}
       {/* =================================================================== */}
-      <header className="space-y-2">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-base font-semibold text-[#881337] dark:text-rose-400">
-            Signed in as: {roleDisplayName} · {departmentName}
-          </p>
-          <QuietCompliancePill
-            stepNumber={primaryTask.stepNumber}
-            annexForm="Small Value Procurement"
-            procedureRef="BSC – PRO -QP- 95 – 1"
-            role={roleDisplayName}
-          />
+      <header className="space-y-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+            {primaryTask.pendingTaskCount === 0
+              ? `Hi ${firstName} — all caught up`
+              : `Hi ${firstName} — ${primaryTask.pendingTaskCount} ${primaryTask.pendingTaskCount === 1 ? "item needs" : "items need"} attention`}
+          </h1>
+          <span className="rounded-lg border border-[#93c5fd] bg-[#e0f2fe]/80 px-3 py-1 text-xs font-bold text-[#1e3a5f] dark:border-blue-800 dark:bg-[#1e3a5f]/40 dark:text-blue-200">
+            {roleDisplayName} · {departmentName}
+          </span>
         </div>
-
-        <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
-          {greeting}, {firstName}. Here is what needs your attention today.
-        </h1>
-
-        <p className="text-base font-medium text-slate-700 dark:text-slate-300">
-          {primaryTask.pendingTaskCount === 1
-            ? "You have 1 task waiting for your action."
-            : `You have ${primaryTask.pendingTaskCount} tasks waiting for your action.`}
-        </p>
       </header>
 
       {/* =================================================================== */}
@@ -456,7 +445,7 @@ export default function Dashboard() {
                       className="min-h-12 px-4 text-sm font-bold"
                     >
                       <FileText className="h-5 w-5 text-[#881337] dark:text-rose-400" aria-hidden="true" />
-                      <span>View Request Details &amp; Audit History</span>
+                      <span>View Details</span>
                     </Button>
                   </div>
                 </article>
@@ -506,12 +495,10 @@ export default function Dashboard() {
         <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 rounded-xl px-2 py-1.5 text-base font-bold text-[#1e3a5f] dark:text-blue-100">
           <div className="flex items-center gap-3">
             <BarChart3 className="h-5 w-5 shrink-0 text-[#1e3a5f] dark:text-blue-300" aria-hidden="true" />
-            <span>
-              View Institutional Procurement Summary &amp; Turnaround Times (For Office Heads &amp; Audit)
-            </span>
+            <span>Summary &amp; Metrics</span>
           </div>
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#93c5fd] bg-white px-3 py-1.5 text-sm font-semibold text-[#1e3a5f] dark:border-blue-800 dark:bg-slate-900 dark:text-blue-200">
-            <span>Expand Summary</span>
+            <span>Show</span>
             <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" aria-hidden="true" />
           </span>
         </summary>

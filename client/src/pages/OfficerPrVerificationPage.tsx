@@ -369,35 +369,32 @@ export function OfficerPrVerificationPage() {
               </span>
               <div>
                 <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                  Receive & Verify PR & PPMP
+                  PR Verification (Step 5.1)
                 </h1>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Section 5.1.1 Category Segregation Verification & clearance for Procurement Staff PMR recording.
+                <p className="text-sm text-slate-500 dark:text-slate-400">
+                  Check PPMP, 3 quotes, and single-category rule before PMR logging.
                 </p>
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              title="Items must be in one category (Office Supplies, Hardware, ICT, Printing, or Food). Return mixed requests to End-User."
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#93c5fd] bg-[#e0f2fe]/80 px-3 py-1.5 text-xs font-bold text-[#1e3a5f] dark:border-blue-800 dark:bg-[#1e3a5f]/40 dark:text-blue-200"
+            >
+              <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+              Rule 5.1.1: One category per PR
+            </span>
             <Button
               variant="outline"
               size="sm"
               onClick={() => void utils.procurement.officer.prVerification.list.invalidate()}
               disabled={verificationsQuery.isFetching}
-              className="h-8 gap-1.5 text-xs text-slate-600 dark:text-slate-300"
+              className="min-h-11 gap-1.5 text-sm text-slate-700 dark:text-slate-200"
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${verificationsQuery.isFetching ? "animate-spin" : ""}`} />
+              <RefreshCw className={`h-4 w-4 ${verificationsQuery.isFetching ? "animate-spin" : ""}`} />
               Refresh
             </Button>
-          </div>
-        </div>
-
-        {/* Section 5.1.1 Rule Banner */}
-        <div className="mt-4 rounded-lg border border-amber-200/80 bg-amber-50/70 p-3 dark:border-amber-900/40 dark:bg-amber-950/20">
-          <div className="flex items-start gap-2.5 text-xs text-amber-900 dark:text-amber-200">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-            <div>
-              <span className="font-semibold">Mandated Section 5.1.1 Compliance Rule:</span> The Procurement Officer shall verify the specifications in the PR if the items are separated from <span className="font-semibold underline">office supplies</span>, <span className="font-semibold underline">hardware supplies</span>, <span className="font-semibold underline">ICT supplies</span>, <span className="font-semibold underline">printing service</span>, and <span className="font-semibold underline">food ingredients</span>. If not, return to End-User for revision. If yes, proceed to next step.
-            </div>
           </div>
         </div>
       </div>

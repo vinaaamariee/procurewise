@@ -650,11 +650,31 @@ export default function DashboardLayout({
   const [menuOpen, setMenuOpen] = useState(false);
   const [editProfileOpen, setEditProfileOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
   const [selectedOfficeName, setSelectedOfficeName] = useState(
     user?.officeName || ""
   );
   const [searchQuery, setSearchQuery] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!accountMenuOpen) return;
+    const handleOutside = (event: MouseEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(event.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const handleEsc = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setAccountMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleOutside);
+    window.addEventListener("keydown", handleEsc);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      window.removeEventListener("keydown", handleEsc);
+    };
+  }, [accountMenuOpen]);
 
   useEffect(() => {
     if (user?.officeName) {
@@ -937,39 +957,94 @@ export default function DashboardLayout({
           </div>
         </div>
 
-        {/* Right Section: Accessible Utility Triggers (All min-h-12 with Icon + Text) */}
-        <div className="flex flex-wrap items-center gap-2.5">
-          {/* Real-Time Notification Bell (Supabase Realtime + Sonner Toasts) */}
+        {/* Right Section: Clean 2-Control Header (1 Unified Bell + 1 Account Menu) */}
+        <div className="flex items-center gap-2.5">
+          {/* Single Real-Time Notification Bell */}
           <NotificationBell />
 
-          {/* Alerts / Notifications Trigger */}
-          <NotificationCenterDrawer triggerVariant="accessible" />
+          {/* Clean Account Dropdown Menu (Dark Mode, Profile, Help Guide, Sign Out) */}
+          <div ref={accountMenuRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setAccountMenuOpen((prev) => !prev)}
+              aria-expanded={accountMenuOpen}
+              aria-haspopup="menu"
+              className="inline-flex min-h-12 items-center gap-2.5 rounded-xl border-2 border-slate-300 bg-white px-3.5 py-2 text-base font-bold text-slate-800 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700"
+            >
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#881337] text-xs font-extrabold text-white">
+                {userInitials}
+              </span>
+              <span className="hidden sm:inline max-w-[140px] truncate">
+                {(user.name || "Account").split(" ")[0]}
+              </span>
+              <span className="text-xs text-slate-500" aria-hidden="true">
+                {accountMenuOpen ? "▴" : "▾"}
+              </span>
+            </button>
 
-          {/* Dark / Light Mode Toggle */}
-          <ThemeToggle className="hidden md:inline-flex" />
+            {accountMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-2xl border-2 border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900"
+              >
+                <div className="border-b border-slate-200 px-4 py-3.5 dark:border-slate-800">
+                  <p className="truncate text-base font-extrabold text-slate-900 dark:text-white">
+                    {user.name || "ProcureWise User"}
+                  </p>
+                  {user.email && (
+                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      {user.email}
+                    </p>
+                  )}
+                  <span className="mt-2 inline-flex items-center rounded-lg border border-[#93c5fd] bg-[#e0f2fe]/80 px-2.5 py-0.5 text-xs font-bold text-[#1e3a5f] dark:border-blue-800 dark:bg-[#1e3a5f]/40 dark:text-blue-200">
+                    {roleLabel}
+                  </span>
+                </div>
 
-          {/* Help Guide Trigger */}
-          <button
-            type="button"
-            onClick={() => setHelpOpen(true)}
-            className="hidden sm:inline-flex min-h-12 items-center gap-2.5 rounded-xl border-2 border-slate-300 bg-white px-4 py-2.5 text-base font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-          >
-            <HelpCircle
-              className="h-5 w-5 shrink-0 text-[#881337] dark:text-rose-400"
-              aria-hidden="true"
-            />
-            <span>Help Guide</span>
-          </button>
+                <div className="space-y-1 p-2">
+                  <ThemeToggle className="w-full justify-start border-0 bg-transparent px-3 shadow-none hover:bg-slate-100 dark:bg-transparent dark:hover:bg-slate-800" />
 
-          {/* Sign Out Button */}
-          <button
-            type="button"
-            onClick={() => void handleLogout()}
-            className="hidden sm:inline-flex min-h-12 items-center gap-2.5 rounded-xl border-2 border-slate-300 bg-white px-4 py-2.5 text-base font-semibold text-slate-800 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-rose-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-rose-800 dark:hover:bg-rose-950/50 dark:hover:text-rose-200"
-          >
-            <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span>Sign Out</span>
-          </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setEditProfileOpen(true);
+                    }}
+                    className="flex min-h-12 w-full items-center gap-2.5 rounded-xl px-3 text-left text-base font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <UserCog className="h-5 w-5 shrink-0 text-[#881337] dark:text-rose-400" aria-hidden="true" />
+                    <span>My Profile</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      setHelpOpen(true);
+                    }}
+                    className="flex min-h-12 w-full items-center gap-2.5 rounded-xl px-3 text-left text-base font-semibold text-slate-800 transition-colors hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800"
+                  >
+                    <HelpCircle className="h-5 w-5 shrink-0 text-[#881337] dark:text-rose-400" aria-hidden="true" />
+                    <span>Help Guide</span>
+                  </button>
+
+                  <div className="my-1 border-t border-slate-200 dark:border-slate-800" />
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      void handleLogout();
+                    }}
+                    className="flex min-h-12 w-full items-center gap-2.5 rounded-xl px-3 text-left text-base font-bold text-red-600 transition-colors hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950/40"
+                  >
+                    <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
+                    <span>Sign Out</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
@@ -1121,12 +1196,41 @@ export default function DashboardLayout({
               </div>
             </div>
 
-            {/* Sequential Grouped Navigation */}
-            <div className="space-y-6">
+            {/* Sequential Grouped Navigation (secondary groups collapsible to reduce noise) */}
+            <div className="space-y-5">
               {(Object.keys(NAV_SECTION_HEADERS) as NavSectionId[]).map(
                 (sectionId) => {
                   const items = grouped[sectionId];
                   if (!items || items.length === 0) return null;
+
+                  const isCollapsible =
+                    sectionId === "reference_reports" ||
+                    sectionId === "administration";
+                  const hasActiveItem = items.some((item) => location === item.path);
+
+                  if (isCollapsible) {
+                    return (
+                      <details
+                        key={sectionId}
+                        open={hasActiveItem || searchQuery.trim().length > 0 || undefined}
+                        className="group rounded-xl border border-slate-200 bg-white/70 p-2 dark:border-slate-800 dark:bg-slate-900/50"
+                      >
+                        <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between rounded-lg px-2 text-xs font-bold uppercase tracking-wider text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
+                          <span>
+                            {NAV_SECTION_HEADERS[sectionId]} ({items.length})
+                          </span>
+                          <span className="transition-transform group-open:rotate-90">▸</span>
+                        </summary>
+                        <nav
+                          aria-label={NAV_SECTION_HEADERS[sectionId]}
+                          className="mt-1.5 space-y-1"
+                        >
+                          {items.map((item) => renderNavItem(item))}
+                        </nav>
+                      </details>
+                    );
+                  }
+
                   return (
                     <div key={sectionId}>
                       <h2 className="mb-2 px-4 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
