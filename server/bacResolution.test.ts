@@ -76,8 +76,6 @@ describe("BAC Resolution & Endorsement Workflow", () => {
       "bac",
       "bac_secretariat",
       "administrative_approver",
-      "hope",
-      "budget_officer",
       "end_user",
       "admin",
     ];

@@ -1186,7 +1186,7 @@ export async function createLetterOfNotice(input: { noticeType: "award" | "disqu
   if (!notice) throw new Error("Letter of Notice could not be saved.");
   await writeAuditEvent({ entityType: "letter_of_notice", entityId: notice.id, action: input.noticeType === "award" ? "submitted_for_hope_approval" : input.issueNow ? "issued" : "created", performedById: user.id, performedByRole: normalizeProcurementRole(user.role), details: { noticeNumber } });
   if (input.noticeType === "award") {
-    await notifyRoles(["hope", "administrative_approver", "admin"], {
+    await notifyRoles(["administrative_approver", "admin"], {
       kind: "action_required",
       title: `Notice of Award awaiting HoPE approval (${noticeNumber})`,
       body: `Procurement Staff prepared a Notice of Award for ${notice.subject}. Review and approve it before it is issued and contract entry proceeds.`,
@@ -1201,7 +1201,7 @@ export async function listLettersOfNotice() { const db = await requireDb(); retu
 export async function approveLetterOfNotice(input: { noticeId: number }, user: User) {
   const db = await requireDb();
   const actorRole = normalizeProcurementRole(user.role);
-  if (!roleCanAct(actorRole, ["hope", "administrative_approver", "admin"])) {
+  if (!roleCanAct(actorRole, ["administrative_approver", "admin"])) {
     throw new Error("Only the HoPE may approve a Notice of Award and enter into contract.");
   }
   const [notice] = await db.select().from(lettersOfNotice).where(eq(lettersOfNotice.id, input.noticeId)).limit(1);
@@ -1376,7 +1376,7 @@ export async function endorseBacResolution(
     },
   });
 
-  await notifyRoles(["bac", "hope", "end_user", "admin", "procurement_officer", "procurement_staff"], {
+  await notifyRoles(["bac", "end_user", "admin", "procurement_officer", "procurement_staff"], {
     kind: "action_required",
     title: isAward ? "Award of Contract Recommended to HoPE (Step 5.8)" : "BAC Resolution Endorsed for Signature",
     body: isAward
@@ -4175,7 +4175,7 @@ export async function approveQuotationAbstract(
     },
   });
 
-  await notifyRoles(["hope", "administrative_approver", "procurement_officer", "procurement_staff", "admin"], {
+  await notifyRoles(["administrative_approver", "procurement_officer", "procurement_staff", "admin"], {
     kind: "action_required",
     title: "Award of Contract Recommended to HoPE (Step 5.8)",
     body: `BAC has approved the Abstract of Quotations and recommends award of contract to ${supplierName || "winning supplier"} (S/LCRQ) under Section 5.8.1. Ready for HoPE executive approval and PO preparation.`,
@@ -4372,7 +4372,7 @@ export async function createPurchaseOrder(
     details: { poNumber, totalAmount },
   });
 
-  await notifyRoleGroup(["administrative_approver", "hope", "admin"], {
+  await notifyRoleGroup(["administrative_approver", "admin"], {
     kind: "action_required",
     title: `Purchase Order Prepared (${poNumber})`,
     body: `Procurement Staff prepared official Purchase Order ${poNumber}. Awaiting Contract Signing: Budget Officer certification and HoPE signature.`,
@@ -4435,8 +4435,8 @@ export async function signPurchaseOrderContract(
     });
   } else if (input.signatoryRole === "hope") {
     const actorRole = normalizeProcurementRole(user.role);
-    if (!roleCanAct(actorRole, ["administrative_approver", "admin"]) && user.role !== "hope") {
-      throw new Error("Access restricted to Head of the Procuring Entity (HoPE) or authorized administrator.");
+    if (!roleCanAct(actorRole, ["administrative_approver", "admin"])) {
+      throw new Error("Access restricted to authorized administrative approver or Admin.");
     }
     updates.authorizedOfficialName = input.authorizedOfficialName?.trim() || "DJOVI REGALA DURANTE, DPA";
     updates.authorizedOfficialDesignation = input.authorizedOfficialDesignation?.trim() || "SUC President I / HoPE";
@@ -5160,7 +5160,7 @@ export async function listAuditTrails(
   const filtered = allAudits.filter((audit) => {
     if (actorRole === "admin") {
       // Full access
-    } else if (roleCanAct(actorRole, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "administrative_approver", "bac_secretariat", "bac", "hope"])) {
+    } else if (roleCanAct(actorRole, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "administrative_approver", "bac_secretariat", "bac"])) {
       if (!OPERATIONAL_AUDIT_ENTITY_TYPES.has(audit.entityType)) {
         return false;
       }

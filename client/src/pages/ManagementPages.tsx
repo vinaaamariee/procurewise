@@ -631,7 +631,6 @@ export function PurchaseOrderPage() {
     role === "bac" ||
     role === "bac_secretariat" ||
     role === "administrative_approver" ||
-    role === "hope" ||
     role === "admin";
   const canSupply =
     user?.role === "procurement_staff" ||
@@ -644,8 +643,6 @@ export function PurchaseOrderPage() {
     role === "administrative_approver" ||
     role === "admin";
   const canHope =
-    user?.role === "hope" ||
-    role === "hope" ||
     role === "administrative_approver" ||
     role === "admin";
   const canPoi =

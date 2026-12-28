@@ -28,7 +28,7 @@ export function NoticeWorkflowPage() {
   const { user } = useAuth();
   const role = normalizeProcurementRole(user?.role ?? "end_user");
 
-  if (role === "hope" || role === "administrative_approver") {
+  if (role === "administrative_approver") {
     return <HopeNoticeApprovalQueue />;
   }
 

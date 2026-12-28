@@ -79,10 +79,10 @@ const bac: User = {
 const hope: User = {
   id: 105,
   openId: "hope-demo",
-  name: "HoPE Demo",
-  email: "hope.demo@bsc.edu.ph",
+  name: "Administrative Approver (HoPE)",
+  email: "approver.demo@bsc.edu.ph",
   loginMethod: "demo",
-  role: "hope",
+  role: "administrative_approver",
   officeName: "Office of the College President",
   createdAt: new Date(),
   updatedAt: new Date(),

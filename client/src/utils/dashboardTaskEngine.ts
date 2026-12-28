@@ -5,7 +5,6 @@ export type DashboardRoleKey =
   | "procurement_officer_i"
   | "bac"
   | "bac_secretariat"
-  | "hope"
   | "admin"
   | string;
 
@@ -206,8 +205,6 @@ export function formatRoleDisplayName(userRole: DashboardRoleKey): string {
     case "bac_secretariat":
     case "administrative_approver":
       return "BAC Secretariat / Committee Member";
-    case "hope":
-      return "College President (HoPE)";
     case "admin":
       return "System Administrator";
     default:

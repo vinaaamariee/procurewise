@@ -25,7 +25,7 @@ import { approveLetterOfNotice } from "./db";
 
 function assertRole(userRole: string, permittedRoles: string[]) {
   const norm = normalizeProcurementRole(userRole as PersistedUserRole);
-  const decisionRoles = ["administrative_approver", "bac", "bac_secretariat", "hope"];
+  const decisionRoles = ["administrative_approver", "bac", "bac_secretariat"];
   const allowsDecisionAccess = decisionRoles.includes(norm) && decisionRoles.some((role) => permittedRoles.includes(role));
   if (
     userRole === "admin" ||
@@ -113,7 +113,7 @@ export const appRouter = router({
         }
       }),
       users: protectedProcedure.query(({ ctx }) => { assertRole(normalizeProcurementRole(ctx.user.role), ["admin", "procurement_officer"]); return listUserProfiles(); }),
-      updateUserRole: protectedProcedure.input(z.object({ userId: z.number().int().positive(), role: z.enum(["end_user", "procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "supply_officer", "administrative_approver", "bac_secretariat", "bac", "hope", "supplier_contractor", "admin"]) })).mutation(({ ctx, input }) => { assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]); return updateUserProcurementRole(input.userId, input.role, ctx.user); }),
+      updateUserRole: protectedProcedure.input(z.object({ userId: z.number().int().positive(), role: z.enum(["end_user", "procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "supply_officer", "administrative_approver", "bac_secretariat", "bac", "supplier_contractor", "admin"]) })).mutation(({ ctx, input }) => { assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]); return updateUserProcurementRole(input.userId, input.role, ctx.user); }),
       updateUserOffice: protectedProcedure.input(z.object({ userId: z.number().int().positive(), officeName: z.string().max(180) })).mutation(({ ctx, input }) => { assertRole(normalizeProcurementRole(ctx.user.role), ["admin"]); return updateUserOffice(input.userId, input.officeName, ctx.user); }),
       emailStatus: protectedProcedure.query(async () => {
         const config = await getSystemEmailSettings();
@@ -372,7 +372,7 @@ export const appRouter = router({
         return result;
       }),
       decideAbstract: protectedProcedure.input(z.object({ preCanvassId: z.number().int().positive(), decision: z.enum(["approved", "rejected"]), remarks: z.string().max(1000).optional() })).mutation(async ({ ctx, input }) => {
-        assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver", "bac", "bac_secretariat", "hope", "admin"]);
+        assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver", "bac", "bac_secretariat", "admin"]);
         const result = await decideAbstractOfCanvass(input, ctx.user);
         await notifyRoles(["procurement_officer"], { kind: "status_change", title: `Official Abstract ${input.decision}`, body: input.remarks || "BAC/HoPE recorded a decision on the official Abstract of Quotations.", entityType: "pre_canvass", entityId: input.preCanvassId });
         void publishProcurementRealtimeUpdate("pre_canvass");
@@ -382,7 +382,7 @@ export const appRouter = router({
       issuePurchaseOrder: protectedProcedure.input(z.object({ preCanvassId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
         assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]);
         const result = await createPurchaseOrderFromPreCanvass(input.preCanvassId, ctx.user);
-        await notifyRoles(["administrative_approver", "hope", "admin"], { kind: "action_required", title: `Purchase Order Prepared (${result.poNumber})`, body: "An approved Abstract of Canvass is ready for funds certification and HoPE contract signing before release.", entityType: "purchase_order", entityId: result.id });
+        await notifyRoles(["administrative_approver", "admin"], { kind: "action_required", title: `Purchase Order Prepared (${result.poNumber})`, body: "An approved Abstract of Canvass is ready for funds certification and contract signing before release.", entityType: "purchase_order", entityId: result.id });
         void publishProcurementRealtimeUpdate("purchase_order");
         return result;
       }),
@@ -474,7 +474,7 @@ export const appRouter = router({
         awardedAmount: z.number().positive().optional(),
         remarks: z.string().optional(),
       })).mutation(async ({ ctx, input }) => {
-        assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver", "bac", "bac_secretariat", "hope", "admin"]);
+        assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver", "bac", "bac_secretariat", "admin"]);
         const result = await approveQuotationAbstract(input.rfqId, ctx.user, input);
         void publishProcurementRealtimeUpdate("rfq");
         void publishProcurementRealtimeUpdate("purchase_request");
@@ -818,10 +818,10 @@ export const appRouter = router({
         }),
       }),
       notices: router({
-        list: protectedProcedure.query(({ ctx }) => { assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "hope", "administrative_approver", "admin"]); return listLettersOfNotice(); }),
+        list: protectedProcedure.query(({ ctx }) => { assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "administrative_approver", "admin"]); return listLettersOfNotice(); }),
         create: protectedProcedure.input(z.object({ noticeType: z.enum(["award", "disqualification", "clarification", "demand", "other"]), purchaseRequestId: z.number().int().positive().optional(), supplierId: z.number().int().positive().optional(), subject: z.string().min(3).max(220), body: z.string().min(10).max(5000), demandDueDate: z.coerce.date().optional(), issueNow: z.boolean().optional() })).mutation(async ({ ctx, input }) => { assertRole(normalizeProcurementRole(ctx.user.role), ["procurement_officer", "procurement_staff", "admin"]); const result = await createLetterOfNotice(input, ctx.user); void publishProcurementRealtimeUpdate("letter_of_notice"); return result; }),
         approve: protectedProcedure.input(z.object({ noticeId: z.number().int().positive() })).mutation(async ({ ctx, input }) => {
-          assertRole(normalizeProcurementRole(ctx.user.role), ["hope", "administrative_approver", "admin"]);
+          assertRole(normalizeProcurementRole(ctx.user.role), ["administrative_approver", "admin"]);
           const result = await approveLetterOfNotice(input, ctx.user);
           void publishProcurementRealtimeUpdate("letter_of_notice");
           return result;
@@ -905,7 +905,7 @@ export const appRouter = router({
       }),
       transmittals: router({
         list: protectedProcedure.query(({ ctx }) => {
-          assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "hope", "end_user", "admin"]);
+          assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "end_user", "admin"]);
           return listBacTransmittals();
         }),
         create: protectedProcedure.input(z.object({
@@ -916,7 +916,7 @@ export const appRouter = router({
           remarks: z.string().max(5000).optional(),
           sendNow: z.boolean().optional()
         })).mutation(({ ctx, input }) => {
-          assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "hope", "end_user", "admin"]);
+          assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "end_user", "admin"]);
           return createBacTransmittal(input, ctx.user);
         }),
         endorseResolution: protectedProcedure.input(z.object({
@@ -934,14 +934,14 @@ export const appRouter = router({
           awardedAmount: z.number().positive().optional(),
           rfqId: z.number().int().positive().optional(),
         })).mutation(({ ctx, input }) => {
-          assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "hope", "end_user", "admin"]);
+          assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "end_user", "admin"]);
           return endorseBacResolution(input, ctx.user);
         }),
         acknowledge: protectedProcedure.input(z.object({
           transmittalId: z.number().int().positive(),
           acknowledgedByName: z.string().min(3).max(180)
         })).mutation(({ ctx, input }) => {
-          assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "hope", "end_user", "admin"]);
+          assertRole(ctx.user.role, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "supply_officer", "procurement_staff", "bac", "bac_secretariat", "administrative_approver", "end_user", "admin"]);
           return acknowledgeBacTransmittal(input, ctx.user);
         }),
         directLetterToPo: protectedProcedure.input(z.object({
@@ -950,7 +950,7 @@ export const appRouter = router({
           supplierId: z.number().int().positive().optional(),
           remarks: z.string().max(3000).optional(),
         })).mutation(async ({ ctx, input }) => {
-          assertRole(ctx.user.role, ["administrative_approver", "hope", "admin"]);
+          assertRole(ctx.user.role, ["administrative_approver", "admin"]);
           const result = await directLetterOfApprovalToPo(input, ctx.user);
           void publishProcurementRealtimeUpdate("bac_transmittal");
           void publishProcurementRealtimeUpdate("purchase_request");

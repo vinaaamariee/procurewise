@@ -106,7 +106,6 @@ export const NAV_ITEMS: NavItemConfig[] = [
       "procurement_staff",
       "bac",
       "bac_secretariat",
-      "hope",
       "administrative_approver",
       "supplier_contractor",
       "admin",
@@ -324,7 +323,6 @@ export const NAV_ITEMS: NavItemConfig[] = [
       "procurement_officer",
       "procurement_officer_i",
       "procurement_officer_ii",
-      "hope",
       "administrative_approver",
       "admin",
     ],
@@ -339,13 +337,9 @@ export const NAV_ITEMS: NavItemConfig[] = [
     section: "procedure_steps",
     roles: [
       "procurement_staff",
-      "hope",
       "administrative_approver",
       "admin",
     ],
-    roleLabels: {
-      hope: "Steps 8–9: Approve Award & Notice",
-    },
   },
   {
     id: "steps-9-10-serve-notice",
@@ -374,13 +368,11 @@ export const NAV_ITEMS: NavItemConfig[] = [
       "procurement_staff",
       "bac",
       "bac_secretariat",
-      "hope",
       "administrative_approver",
       "admin",
     ],
     roleLabels: {
       procurement_staff: "Step 11: Prepare Purchase Order",
-      hope: "Step 12: Sign Purchase Orders",
     },
   },
   {
@@ -468,7 +460,6 @@ export const NAV_ITEMS: NavItemConfig[] = [
       "end_user",
       "bac",
       "bac_secretariat",
-      "hope",
       "administrative_approver",
       "admin",
     ],
@@ -487,7 +478,6 @@ export const NAV_ITEMS: NavItemConfig[] = [
       "procurement_staff",
       "bac",
       "bac_secretariat",
-      "hope",
       "administrative_approver",
       "admin",
     ],
@@ -507,7 +497,6 @@ export const NAV_ITEMS: NavItemConfig[] = [
       "administrative_approver",
       "bac",
       "bac_secretariat",
-      "hope",
       "supplier_contractor",
       "admin",
     ],
@@ -689,11 +678,9 @@ export default function DashboardLayout({
   const rawRole = (user?.role || "end_user") as PersistedUserRole;
   const currentRole = (user?.role || "end_user") as ProcurementRole;
   const roleLabel = user
-    ? currentRole === "hope"
-      ? "HoPE (College President)"
-      : OFFICIAL_ROLE_LABELS[currentRole] ??
-        OFFICIAL_ROLE_LABELS[normalizeProcurementRole(rawRole)] ??
-        "End-User"
+    ? OFFICIAL_ROLE_LABELS[currentRole] ??
+      OFFICIAL_ROLE_LABELS[normalizeProcurementRole(rawRole)] ??
+      "End-User"
     : OFFICIAL_ROLE_LABELS.end_user;
 
   // Strict role-gated navigation filter matching Section 5 & staff/officer separation
