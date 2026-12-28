@@ -1389,6 +1389,63 @@ export async function endorseBacResolution(
   return transmittal;
 }
 
+export async function sendBacResolutionToProcStaff(
+  input: {
+    purchaseRequestId?: number;
+    resolutionNumber: string;
+    responsibilityCenterCode?: string;
+    purposeOrItems: string;
+    remarks?: string;
+  },
+  user: User
+) {
+  const db = await requireDb();
+  const actorRole = normalizeProcurementRole(user.role);
+  if (!roleCanAct(actorRole, ["bac", "bac_secretariat", "administrative_approver", "procurement_officer", "procurement_staff", "admin"])) {
+    throw new Error("Access restricted to BAC, Procurement, or Admin.");
+  }
+
+  const transmittalNumber = `BAC-STAFF-${new Date().getFullYear()}-${Date.now().toString().slice(-7)}`;
+  const rccLabel = input.responsibilityCenterCode ? ` (RCC: ${input.responsibilityCenterCode})` : "";
+  const subject = `BAC Resolution No. ${input.resolutionNumber}${rccLabel} — For Procurement Staff Supplier Verification`;
+  const remarks = `Forwarded BAC Resolution No. ${input.resolutionNumber}${rccLabel} to Procurement Staff for supplier verification. WHEREAS Items: ${input.purposeOrItems}${input.remarks ? ` | Remarks: ${input.remarks}` : ""}`;
+
+  await db.insert(bacTransmittals).values({
+    transmittalNumber,
+    purchaseRequestId: input.purchaseRequestId ?? null,
+    fromOffice: "Bids and Awards Committee (BAC)",
+    toOffice: "Procurement Staff (Supplier Verification)",
+    subject,
+    remarks,
+    status: "sent",
+    preparedById: user.id,
+    sentAt: new Date(),
+  });
+
+  await writeAuditEvent({
+    entityType: "bac_transmittal",
+    entityId: input.purchaseRequestId ?? 0,
+    action: "resolution_sent_to_proc_staff",
+    performedById: user.id,
+    performedByRole: actorRole,
+    details: {
+      transmittalNumber,
+      resolutionNumber: input.resolutionNumber,
+      responsibilityCenterCode: input.responsibilityCenterCode ?? null,
+    },
+  });
+
+  await notifyRoles(["procurement_staff", "admin"], {
+    kind: "action_required",
+    title: `BAC Resolution ${input.resolutionNumber} Ready for Supplier Verification`,
+    body: `BAC forwarded Resolution No. ${input.resolutionNumber}${rccLabel} to Procurement Staff for supplier verification.`,
+    entityType: "bac_transmittal",
+    entityId: input.purchaseRequestId ?? 0,
+  });
+
+  return { success: true, transmittalNumber };
+}
+
 export async function directLetterOfApprovalToPo(
   input: {
     purchaseRequestId: number;
@@ -3798,8 +3855,23 @@ export async function importPreCanvassQuotesToRfq(
   };
 }
 
-export async function addSupplierQuotation(input: { rfqId: number; supplierId: number; totalPrice: number; deliveryDays: number; isCompliant: boolean; notes?: string }, user: User) {
+export async function addSupplierQuotation(
+  input: {
+    rfqId: number;
+    supplierId: number;
+    totalPrice: number;
+    itemPrices?: Array<{ itemId: number; unitPrice?: number | null; totalPrice: number | string }>;
+    deliveryDays: number;
+    isCompliant: boolean;
+    notes?: string;
+  },
+  user: User
+) {
   const db = await requireDb();
+  const hasMissingItem = Boolean(
+    input.itemPrices?.some((ip) => String(ip.totalPrice).trim().toLowerCase() === "none")
+  );
+  const effectiveCompliant = hasMissingItem ? false : input.isCompliant;
   const [existing] = await db
     .select()
     .from(supplierQuotations)
@@ -3811,8 +3883,9 @@ export async function addSupplierQuotation(input: { rfqId: number; supplierId: n
       .update(supplierQuotations)
       .set({
         totalPrice: input.totalPrice.toFixed(2),
+        itemPrices: input.itemPrices ?? existing.itemPrices ?? null,
         deliveryDays: input.deliveryDays,
-        isCompliant: input.isCompliant ? 1 : 0,
+        isCompliant: effectiveCompliant ? 1 : 0,
         notes: input.notes || null,
       })
       .where(eq(supplierQuotations.id, existing.id));
@@ -3825,9 +3898,12 @@ export async function addSupplierQuotation(input: { rfqId: number; supplierId: n
       throw new Error(`A maximum of ${MAX_PRE_CANVASS_QUOTES} supplier quotations can be quoted for this RFQ.`);
     }
     await db.insert(supplierQuotations).values({
-      ...input,
+      rfqId: input.rfqId,
+      supplierId: input.supplierId,
       totalPrice: input.totalPrice.toFixed(2),
-      isCompliant: input.isCompliant ? 1 : 0,
+      itemPrices: input.itemPrices ?? null,
+      deliveryDays: input.deliveryDays,
+      isCompliant: effectiveCompliant ? 1 : 0,
       notes: input.notes || null,
     });
   }

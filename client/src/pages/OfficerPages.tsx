@@ -228,6 +228,7 @@ function useBacResolutionForm(defaultCategory: "mode_of_procurement" | "award_of
     }
     return "";
   });
+  const [responsibilityCenterCode, setResponsibilityCenterCode] = useState<string>("");
 
   const [purposeOrItems, setPurposeOrItems] = useState<string>(
     "AM snacks (Burger and Canned Juice/Soda), Packed Meals (Pork,Chicken,Veggie,Rice,Dessert,and Drinking Water),and PM Snacks (Special spaghetti and Canned Juice/ Soda)--Snacks and meals for the evaluation and interview of applicants for private sector representative (PSR)."
@@ -398,6 +399,8 @@ function useBacResolutionForm(defaultCategory: "mode_of_procurement" | "award_of
       if (pr.requestedSignatoryName) setEndUserName(pr.requestedSignatoryName);
       else if (pr.requesterDesignation) setEndUserName(pr.requesterDesignation);
 
+      setResponsibilityCenterCode(pr.responsibilityCenterCode || "");
+
       const linkedRfq = (dashboard.data?.rfqs ?? []).find((r) => r.purchaseRequestId === pr.id);
       if (linkedRfq) {
         setRfqNumber(linkedRfq.rfqNumber);
@@ -428,6 +431,30 @@ function useBacResolutionForm(defaultCategory: "mode_of_procurement" | "award_of
     onError: (err: any) => toast.error(err.message),
   });
 
+  const sendToProcStaffMutation = trpc.procurement.officer.transmittals.sendToProcStaff.useMutation({
+    onSuccess: (res: any) => {
+      toast.success(
+        `BAC Resolution ${resolutionNumber} sent to Procurement Staff for supplier verification (${res.transmittalNumber}).`
+      );
+      void utils.procurement.officer.transmittals.list.invalidate();
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
+
+  const handleSendToProcStaff = () => {
+    if (!resolutionNumber.trim() || !purposeOrItems.trim()) {
+      toast.error("Resolution number and WHEREAS items are required.");
+      return;
+    }
+    sendToProcStaffMutation.mutate({
+      purchaseRequestId: selectedPrId ? Number(selectedPrId) : undefined,
+      resolutionNumber: resolutionNumber.trim(),
+      responsibilityCenterCode: responsibilityCenterCode.trim() || undefined,
+      purposeOrItems: purposeOrItems.trim(),
+      remarks: remarks.trim() || undefined,
+    });
+  };
+
   const handleDirectToPo = () => {
     if (!selectedPrId || Number(selectedPrId) <= 0) {
       toast.error("Please select a Purchase Request before directing to PO.");
@@ -443,6 +470,7 @@ function useBacResolutionForm(defaultCategory: "mode_of_procurement" | "award_of
   const handleResetDefaults = () => {
     setResolutionNumber(defaultCategory === "award_of_contract" ? "BAC-RES-AWARD-2026-009" : "2601-GAS2-009");
     setCustomPrNumber("2026-009");
+    setResponsibilityCenterCode("");
     setModeOfProcurement("Small Value Procurement");
     setEvaluationMode("lot_basis");
     setApprovedBudget(53600);
@@ -666,6 +694,8 @@ function useBacResolutionForm(defaultCategory: "mode_of_procurement" | "award_of
     isCustomSupplier,
     setIsCustomSupplier,
     rfqNumber,
+    responsibilityCenterCode,
+    setResponsibilityCenterCode,
     activeRfqQuotes,
     availableSupplierOptions,
     handleSelectSupplierOption,
@@ -673,6 +703,8 @@ function useBacResolutionForm(defaultCategory: "mode_of_procurement" | "award_of
     endorseMutation,
     directToPoMutation,
     handleDirectToPo,
+    sendToProcStaffMutation,
+    handleSendToProcStaff,
     handleResetDefaults,
     handlePrintResolution,
     handleEndorse,
@@ -873,13 +905,21 @@ export function TransmittalsPage() {
                 </Field>
               </div>
 
-              <Field label="Procurement Purpose / Item Description *">
+              <Field label="Responsibility Center Code (RCC — Automatic from PR)">
+                <Input
+                  value={formState.responsibilityCenterCode || "Auto-populated when PR is selected"}
+                  readOnly
+                  className="h-8 text-xs w-full min-w-0 box-border bg-stone-50 dark:bg-[#141a22] text-stone-700 dark:text-stone-300"
+                />
+              </Field>
+
+              <Field label="Items / Purpose in WHEREAS Part (Manual Encode) *">
                 <Textarea
                   value={formState.purposeOrItems}
                   onChange={(e) => formState.setPurposeOrItems(e.target.value)}
                   rows={4}
                   className="text-xs leading-relaxed w-full min-w-0 box-border"
-                  placeholder="Official purpose or list of items covered by this BAC Resolution..."
+                  placeholder="Manually encode items or purpose for the WHEREAS clause..."
                   required
                 />
               </Field>
@@ -895,7 +935,21 @@ export function TransmittalsPage() {
 
               {formState.renderSignatoriesEditor()}
 
-              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-stone-200 dark:border-stone-800">
+              <div className="pt-2 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-2 border-t border-stone-200 dark:border-stone-800">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={formState.handleSendToProcStaff}
+                  disabled={formState.sendToProcStaffMutation.isPending}
+                  className="h-9 text-xs text-[#7b1e1e] dark:text-rose-300 border-[#7b1e1e]/40 hover:bg-[#7b1e1e]/10 px-3 flex items-center justify-center gap-1.5"
+                >
+                  {formState.sendToProcStaffMutation.isPending ? (
+                    <LoaderCircle className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>Send to Proc Staff (Supplier Verification)</span>
+                </Button>
                 <Button
                   type="button"
                   variant="outline"
@@ -967,6 +1021,7 @@ export function TransmittalsPage() {
               resolutionNumber={formState.resolutionNumber}
               prNumber={formState.customPrNumber}
               rfqNumber={formState.rfqNumber}
+              responsibilityCenterCode={formState.responsibilityCenterCode}
               purposeOrItems={formState.purposeOrItems}
               approvedBudget={formState.approvedBudget}
               modeOfProcurement={formState.modeOfProcurement}
@@ -1381,13 +1436,21 @@ export function BacAwardResolutionPage() {
                 </Field>
               </div>
 
-              <Field label="Procurement Purpose / Item Description *">
+              <Field label="Responsibility Center Code (RCC — Automatic from PR)">
+                <Input
+                  value={formState.responsibilityCenterCode || "Auto-populated when PR is selected"}
+                  readOnly
+                  className="h-8 text-xs w-full min-w-0 box-border bg-stone-50 dark:bg-[#141a22] text-stone-700 dark:text-stone-300"
+                />
+              </Field>
+
+              <Field label="Items / Purpose in WHEREAS Part (Manual Encode) *">
                 <Textarea
                   value={formState.purposeOrItems}
                   onChange={(e) => formState.setPurposeOrItems(e.target.value)}
                   rows={4}
                   className="text-xs leading-relaxed w-full min-w-0 box-border"
-                  placeholder="Official purpose or list of items covered by this BAC Resolution..."
+                  placeholder="Manually encode items or purpose for the WHEREAS clause..."
                   required
                 />
               </Field>
@@ -1403,7 +1466,21 @@ export function BacAwardResolutionPage() {
 
               {formState.renderSignatoriesEditor()}
 
-              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-stone-200 dark:border-stone-800">
+              <div className="pt-2 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-between gap-2 border-t border-stone-200 dark:border-stone-800">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={formState.handleSendToProcStaff}
+                  disabled={formState.sendToProcStaffMutation.isPending}
+                  className="h-9 text-xs text-[#7b1e1e] dark:text-rose-300 border-[#7b1e1e]/40 hover:bg-[#7b1e1e]/10 px-3 flex items-center justify-center gap-1.5"
+                >
+                  {formState.sendToProcStaffMutation.isPending ? (
+                    <LoaderCircle className="h-3.5 w-3.5 animate-spin shrink-0" />
+                  ) : (
+                    <Send className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span>Send to Proc Staff (Supplier Verification)</span>
+                </Button>
                 <Button
                   type="button"
                   variant="outline"
@@ -1475,6 +1552,7 @@ export function BacAwardResolutionPage() {
               resolutionNumber={formState.resolutionNumber}
               prNumber={formState.customPrNumber}
               rfqNumber={formState.rfqNumber}
+              responsibilityCenterCode={formState.responsibilityCenterCode}
               purposeOrItems={formState.purposeOrItems}
               approvedBudget={formState.approvedBudget}
               modeOfProcurement={formState.modeOfProcurement}

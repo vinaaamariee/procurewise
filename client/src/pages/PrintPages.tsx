@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { trpc } from "@/lib/trpc";
 import { ArrowLeft, Printer } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
-import { OfficialBacResolutionCanvas } from "@/components/OfficialBacResolutionCanvas";
+import { DEFAULT_BSC_BAC_MEMBERS, OfficialBacResolutionCanvas } from "@/components/OfficialBacResolutionCanvas";
 import { OfficialPurchaseOrderCanvas } from "@/components/OfficialPurchaseOrderCanvas";
 import { OfficialPurchaseRequestCanvas } from "@/components/OfficialPurchaseRequestCanvas";
 import { isPrVerifiedForPrinting } from "../../../shared/procurementRules";
@@ -73,128 +73,79 @@ export function PrintPreCanvassAbstractPage() {
     );
     const openingDetails = openingAudit?.details as any;
 
-    const openingLocation = openingDetails?.openingLocation || "BAC Conference Room, Batanes State College";
+    const openingLocation = openingDetails?.openingLocation || "Basco, Batanes";
     const openingDate = openingDetails?.openingDate ? new Date(openingDetails.openingDate) : new Date();
-    const abstractNumber = `AOQ-${new Date().getFullYear()}-${String(rfqId).padStart(4, "0")}`;
+    const defaultCertNo = `AOQ-${new Date().getFullYear()}-${String(rfqId).padStart(4, "0")}`;
+
+    // Sort compliant quotes ascending so lowest compliant bidder appears automatically
+    const sortedQuotes = [...quotes].sort((a, b) => {
+      if (a.isCompliant !== b.isCompliant) return b.isCompliant - a.isCompliant;
+      return Number(a.totalPrice) - Number(b.totalPrice);
+    });
+    const supplierCols = Array.from({ length: Math.max(5, sortedQuotes.length) }, (_, idx) => sortedQuotes[idx] ?? null);
+    const winningQuote = sortedQuotes.find((q) => q.isCompliant === 1) ?? sortedQuotes[0];
+    const winningSupplier =
+      setup.data?.suppliers.find((s) => s.id === (abstract?.recommendedSupplierId ?? winningQuote?.supplierId)) ?? null;
+    const minDisplayRows = Math.max(12, items.length);
+
+    if (dashboard.isLoading) {
+      return (
+        <PrintShell title="ABSTRACT OF QUOTATIONS">
+          <Loading />
+        </PrintShell>
+      );
+    }
+    if (!rfq) {
+      return (
+        <PrintShell title="ABSTRACT OF QUOTATIONS">
+          <NotFound />
+        </PrintShell>
+      );
+    }
 
     return (
-      <PrintShell title="ABSTRACT OF QUOTATION / RATINGS (ANNEX F)">
-        {dashboard.isLoading ? (
-          <Loading />
-        ) : !rfq ? (
-          <NotFound />
-        ) : (
-          <div className="pt-7">
-            <div className="flex items-start justify-between gap-4 border-b border-[#d8d1c4] pb-4 text-[11px] leading-5 text-[#3f4a57]">
-              <div>
-                <p className="font-bold text-[#7b1e1e]">Annex F (R.A. 12009 / R.A. 9184 Standard)</p>
-                <p className="mt-2 font-semibold">Section 5.7.1 Abstract of Quotations / Ratings</p>
-                <p>( x ) Furnishing/delivery of supplies, materials or equipment</p>
-                <p>(   ) Furnishing labor, services, etc.</p>
-              </div>
-              <div className="text-right">
-                <p>Bids opened at: <strong>{openingLocation}</strong></p>
-                <p>Date of Opening: {openingDate.toLocaleDateString("en-PH")}</p>
-                <p>Presiding Official: <strong>{openingDetails?.chairpersonName || "DOREEN C. CASTILLO (BAC Chairperson)"}</strong></p>
-                <p className="mt-2">
-                  Procuring Entity: <strong>{setup.data?.settings?.entityName || "Batanes State College"}</strong>
-                </p>
-              </div>
-            </div>
-
-            <p className="mt-5 text-center text-xs font-bold text-[#3f4a57] uppercase tracking-wide">
-              Comparative Matrix Setting Forth Responding Commercial Bidders & Price Quotations
-            </p>
-
-            <div className="mt-4 grid gap-3 text-[11px] sm:grid-cols-4">
-              <p><strong>Abstract No.:</strong> {abstractNumber}</p>
-              <p><strong>Linked RFQ:</strong> {rfq.rfqNumber}</p>
-              <p><strong>Linked PR:</strong> {pr?.prNumber || `PR #${rfq.purchaseRequestId}`}</p>
-              <p><strong>Status:</strong> {abstract?.status.toUpperCase() || "RECORDED"}</p>
-            </div>
-
-            {items.length > 0 && (
-              <div className="mt-4 border border-[#ddd6ca] rounded p-3 text-[11px] bg-neutral-50/50">
-                <p className="font-bold text-[#7b1e1e] mb-1">Approved Budget for the Contract (ABC) Particulars:</p>
-                <ul className="list-disc list-inside space-y-0.5">
-                  {items.map((it, idx) => (
-                    <li key={idx}>
-                      {it.description} — {it.quantity} {it.unit} @ ₱{Number(it.estimatedUnitCost).toLocaleString("en-PH", { minimumFractionDigits: 2 })} (Est. Total: ₱{(Number(it.quantity) * Number(it.estimatedUnitCost)).toLocaleString("en-PH", { minimumFractionDigits: 2 })})
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <table className="mt-5 w-full border-collapse text-xs">
-              <thead>
-                <tr className="bg-[#f9f1e0] text-left text-[#7b1e1e]">
-                  <th className="border border-[#ddd6ca] p-2">Responding Supplier / Bidder</th>
-                  <th className="border border-[#ddd6ca] p-2 text-right">Total Price Quotation</th>
-                  <th className="border border-[#ddd6ca] p-2 text-center">Delivery Days</th>
-                  <th className="border border-[#ddd6ca] p-2 text-center">Responsiveness / Compliance</th>
-                </tr>
-              </thead>
-              <tbody>
-                {quotes.map((quote) => {
-                  const supplier = setup.data?.suppliers.find((s) => s.id === quote.supplierId);
-                  const isRecommended = abstract?.recommendedSupplierId === quote.supplierId;
-                  return (
-                    <tr key={quote.id} className={isRecommended ? "bg-emerald-50/50 font-semibold" : ""}>
-                      <td className="border border-[#ddd6ca] p-2">
-                        <div>{supplier?.companyName || `Supplier #${quote.supplierId}`}</div>
-                        <div className="text-[10px] text-[#707c8a]">TIN: {supplier?.tin || "Registered"}</div>
-                        {isRecommended && (
-                          <span className="text-[9px] uppercase tracking-wide text-emerald-800 font-bold block mt-0.5">
-                            ★ Single or Lowest Calculated and Responsive Quotation (S/LCRQ)
-                          </span>
-                        )}
-                      </td>
-                      <td className="border border-[#ddd6ca] p-2 text-right font-mono">
-                        ₱{Number(quote.totalPrice).toLocaleString("en-PH", { minimumFractionDigits: 2 })}
-                      </td>
-                      <td className="border border-[#ddd6ca] p-2 text-center">{quote.deliveryDays} day(s)</td>
-                      <td className="border border-[#ddd6ca] p-2 text-center">
-                        <span className={quote.isCompliant ? "text-emerald-800 font-bold" : "text-red-700"}>
-                          {quote.isCompliant ? "Compliant & Responsive" : "Non-compliant"}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-
-            <section className="mt-7 border-t border-[#d8d1c4] pt-5">
-              <p className="text-xs font-bold text-[#7b1e1e]">BAC CERTIFICATION & AWARD RECOMMENDATION (STEP 5.8)</p>
-              <p className="mt-3 text-sm leading-7 text-[#3f4a57]">
-                We hereby certify that the above Abstract of Quotations is a true and correct record of bids opened on the date and place indicated. Award of contract is recommended in favor of{" "}
-                <strong>
-                  {setup.data?.suppliers.find((supplier) => supplier.id === abstract?.recommendedSupplierId)?.companyName ||
-                    `Supplier #${abstract?.recommendedSupplierId || quotes[0]?.supplierId}`}
-                </strong>{" "}
-                having submitted the Single or Lowest Calculated and Responsive Quotation (S/LCRQ).
-              </p>
-              {abstract?.recommendationReason && (
-                <p className="mt-2 text-xs italic text-[#65717e]">
-                  Award rationale: {abstract.recommendationReason}
-                </p>
-              )}
-            </section>
-
-            <div className="mt-16 grid grid-cols-2 gap-12 text-center text-xs text-[#566171]">
-              <div className="border-t border-[#9f998f] pt-2">
-                <p className="font-bold text-black uppercase">DOREEN C. CASTILLO</p>
-                <p>BAC Chairperson</p>
-              </div>
-              <div className="border-t border-[#9f998f] pt-2">
-                <p className="font-bold text-black uppercase">PHILIP ULYSSES T. CASTILLO</p>
-                <p>BAC Vice Chairperson</p>
-              </div>
-            </div>
-          </div>
+      <EditableAnnexFAoqSheet
+        key={rfqId}
+        entityName={setup.data?.settings?.entityName || "BATANES STATE COLLEGE"}
+        openingLocation={openingLocation}
+        openingDate={openingDate.toLocaleDateString("en-PH")}
+        defaultCertNo={defaultCertNo}
+        rcc={pr?.responsibilityCenterCode || ""}
+        initialSupplierNames={supplierCols.map((q) => {
+          if (!q) return "";
+          return setup.data?.suppliers.find((s) => s.id === q.supplierId)?.companyName || `Supplier #${q.supplierId}`;
+        })}
+        initialRows={Array.from({ length: minDisplayRows }, (_, rowIdx) => {
+          const item = items[rowIdx];
+          return {
+            article: item ? `${item.description}${item.specification ? ` (${item.specification})` : ""}` : "",
+            cells: supplierCols.map((q) => {
+              if (!q || !item) return "";
+              const itemPrices = (q as any).itemPrices as
+                | Array<{ itemId: number; totalPrice: number | string }>
+                | null
+                | undefined;
+              const match = itemPrices?.find((ip) => ip.itemId === item.id);
+              if (match) {
+                if (String(match.totalPrice).toLowerCase() === "none") return "none";
+                const n = Number(match.totalPrice);
+                return !isNaN(n) && n > 0
+                  ? n.toLocaleString("en-PH", { minimumFractionDigits: 2 })
+                  : "";
+              }
+              if (items.length === 1 && rowIdx === 0) {
+                return Number(q.totalPrice).toLocaleString("en-PH", { minimumFractionDigits: 2 });
+              }
+              return q.isCompliant === 0 ? "none" : "";
+            }),
+          };
+        })}
+        initialColumnTotals={supplierCols.map((q) =>
+          q ? (q.isCompliant === 0 ? "non-compliant" : Number(q.totalPrice).toLocaleString("en-PH", { minimumFractionDigits: 2 })) : "-"
         )}
-      </PrintShell>
+        initialWinnerName={winningSupplier?.companyName || (winningQuote ? `Supplier #${winningQuote.supplierId}` : "")}
+        initialWinnerAmount={winningQuote ? Number(winningQuote.totalPrice).toLocaleString("en-PH", { minimumFractionDigits: 2 }) : ""}
+      />
     );
   }
 
@@ -272,6 +223,325 @@ export function PrintPreCanvassAbstractPage() {
           </div>
         </div>
       )}
+    </PrintShell>
+  );
+}
+
+function EditableAnnexFAoqSheet({
+  entityName: initialEntity,
+  openingLocation: initialLocation,
+  openingDate: initialDate,
+  defaultCertNo,
+  rcc,
+  initialSupplierNames,
+  initialRows,
+  initialColumnTotals,
+  initialWinnerName,
+  initialWinnerAmount,
+}: {
+  entityName: string;
+  openingLocation: string;
+  openingDate: string;
+  defaultCertNo: string;
+  rcc: string;
+  initialSupplierNames: string[];
+  initialRows: Array<{ article: string; cells: string[] }>;
+  initialColumnTotals: string[];
+  initialWinnerName: string;
+  initialWinnerAmount: string;
+}) {
+  const [entityName, setEntityName] = useState(initialEntity);
+  const [openingLocation, setOpeningLocation] = useState(initialLocation);
+  const [openingDate, setOpeningDate] = useState(initialDate);
+  const [certNo, setCertNo] = useState(defaultCertNo);
+  const [checks, setChecks] = useState({ supplies: true, labor: true, rental: false });
+  const [supplierNames, setSupplierNames] = useState(initialSupplierNames);
+  const [rows, setRows] = useState(initialRows);
+  const [manualTotals, setManualTotals] = useState<string[] | null>(null);
+  const [manualWinnerName, setManualWinnerName] = useState<string | null>(null);
+  const [manualWinnerAmount, setManualWinnerAmount] = useState<string | null>(null);
+  const [signatories, setSignatories] = useState(() =>
+    DEFAULT_BSC_BAC_MEMBERS.map((m) => ({ name: m.name, role: m.role }))
+  );
+
+  // Compute column totals from edited cell values (or fall back to RFQ totals if cells are blank)
+  const hasAnyCellNumeric = rows.some((r) =>
+    r.cells.some((c) => {
+      const n = Number(c.replace(/[^0-9.-]/g, ""));
+      return c.trim() !== "" && !isNaN(n) && n > 0;
+    })
+  );
+
+  const computedTotals = supplierNames.map((name, colIdx) => {
+    if (manualTotals && manualTotals[colIdx] !== undefined) return manualTotals[colIdx];
+    if (!name.trim()) return "-";
+    if (!hasAnyCellNumeric) return initialColumnTotals[colIdx] ?? "-";
+
+    const colValues = rows.map((r) => (r.cells[colIdx] ?? "").trim());
+    if (colValues.some((v) => v.toLowerCase() === "none" || v.toLowerCase() === "non-compliant")) {
+      return "non-compliant";
+    }
+    const sum = colValues.reduce((acc, v) => {
+      const n = Number(v.replace(/[^0-9.-]/g, ""));
+      return acc + (!isNaN(n) && n > 0 ? n : 0);
+    }, 0);
+    return sum > 0 ? sum.toLocaleString("en-PH", { minimumFractionDigits: 2 }) : "-";
+  });
+
+  // Auto-detect lowest compliant bidder from computedTotals
+  let autoWinnerIdx = -1;
+  let autoLowestVal = Infinity;
+  computedTotals.forEach((tot, idx) => {
+    if (!supplierNames[idx]?.trim()) return;
+    if (tot.toLowerCase() === "non-compliant" || tot === "-") return;
+    const n = Number(tot.replace(/[^0-9.-]/g, ""));
+    if (!isNaN(n) && n > 0 && n < autoLowestVal) {
+      autoLowestVal = n;
+      autoWinnerIdx = idx;
+    }
+  });
+
+  const displayWinnerAmount =
+    manualWinnerAmount ??
+    (autoWinnerIdx >= 0 ? computedTotals[autoWinnerIdx] : initialWinnerAmount || "—");
+  const displayWinnerName =
+    manualWinnerName ??
+    (autoWinnerIdx >= 0 ? supplierNames[autoWinnerIdx] : initialWinnerName || "—");
+
+  return (
+    <PrintShell title="ABSTRACT OF QUOTATIONS">
+      <div className="pt-4 text-black font-[Arial,sans-serif]">
+        <div className="mb-2 flex items-center justify-between text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-1.5 print:hidden">
+          <span>
+            <strong>Editable AOQ Table:</strong> Click any cell, supplier header, total, lowest bidder, or signatory to edit directly before printing.
+          </span>
+        </div>
+
+        {/* Top Annex F Header */}
+        <div className="border-b border-black pb-1 text-xs">
+          <span>Annex F</span>
+        </div>
+        <h2 className="mt-2 text-center text-base font-bold uppercase tracking-wide">
+          ABSTRACT OF QUOTATIONS
+        </h2>
+
+        {/* Top Metadata Grid */}
+        <div className="mt-3 grid grid-cols-12 gap-y-0.5 text-[11px] leading-snug">
+          <div className="col-span-7 italic">
+            <button
+              type="button"
+              onClick={() => setChecks((c) => ({ ...c, supplies: !c.supplies }))}
+              className="text-left hover:underline"
+            >
+              ({checks.supplies ? "x" : " "}) Furnishing/delivery of supplies, and materials or equipment
+            </button>
+          </div>
+          <div className="col-span-5 text-center italic">
+            Bids opened at{" "}
+            <span
+              contentEditable
+              suppressContentEditableWarning
+              onBlur={(e) => setOpeningLocation(e.currentTarget.innerText.trim())}
+              className="outline-none hover:bg-amber-50 px-1 rounded"
+            >
+              {openingLocation}
+            </span>
+          </div>
+
+          <div className="col-span-7 italic">
+            <button
+              type="button"
+              onClick={() => setChecks((c) => ({ ...c, labor: !c.labor }))}
+              className="text-left hover:underline"
+            >
+              ({checks.labor ? "x" : " "}) Furnishing Labor, services, etc.
+            </button>
+          </div>
+          <div
+            contentEditable
+            suppressContentEditableWarning
+            onBlur={(e) => setOpeningDate(e.currentTarget.innerText.trim())}
+            className="col-span-5 text-center border-b border-black mx-8 outline-none hover:bg-amber-50"
+          >
+            {openingDate}
+          </div>
+
+          <div className="col-span-12 italic">
+            <button
+              type="button"
+              onClick={() => setChecks((c) => ({ ...c, rental: !c.rental }))}
+              className="text-left hover:underline"
+            >
+              ({checks.rental ? "x" : " "}) Rental or use of transportation facilities equipment, quarters, rooms, lot or space, etc.
+            </button>
+          </div>
+
+          <div className="col-span-3 italic pt-1">To be furnished at</div>
+          <div
+            contentEditable
+            suppressContentEditableWarning
+            onBlur={(e) => setEntityName(e.currentTarget.innerText.trim())}
+            className="col-span-9 font-bold uppercase pt-1 outline-none hover:bg-amber-50 px-1 rounded"
+          >
+            {entityName}
+          </div>
+          <div className="col-span-3" />
+          <div className="col-span-9 italic text-[10px]">
+            (State place or site of Office or project where articles or services be furnished or returned)
+          </div>
+        </div>
+
+        {/* Main Editable Official Annex F Table */}
+        <table className="mt-2 w-full border-collapse border-t-4 border-double border-black text-[11px]">
+          <thead>
+            <tr>
+              <th className="w-[34%] border border-black p-2 text-center font-bold uppercase leading-tight">
+                NAME OF ARTICLES OR SERVICES TO BE FURNISHED, RENDERED OR FACILITIES TO BE RENTED
+              </th>
+              {supplierNames.map((name, idx) => (
+                <th key={idx} className="border border-black p-1 text-center font-bold align-middle">
+                  <textarea
+                    rows={2}
+                    value={name}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setSupplierNames((prev) => prev.map((n, i) => (i === idx ? val : n)));
+                    }}
+                    placeholder={`Supplier ${idx + 1}`}
+                    className="w-full resize-none bg-transparent text-center font-bold text-[11px] leading-tight outline-none focus:bg-amber-50 px-1 py-0.5 print:placeholder:text-transparent"
+                  />
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, rowIdx) => (
+              <tr key={rowIdx} className="h-6">
+                <td className="border border-black px-1.5 py-0.5 align-middle">
+                  <input
+                    type="text"
+                    value={row.article}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRows((prev) => prev.map((r, i) => (i === rowIdx ? { ...r, article: val } : r)));
+                    }}
+                    className="w-full bg-transparent text-[11px] outline-none focus:bg-amber-50 px-1"
+                  />
+                </td>
+                {supplierNames.map((_, colIdx) => (
+                  <td key={colIdx} className="border border-black px-1.5 py-0.5 align-middle">
+                    <input
+                      type="text"
+                      value={row.cells[colIdx] ?? ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setManualTotals(null);
+                        setRows((prev) =>
+                          prev.map((r, i) =>
+                            i === rowIdx
+                              ? { ...r, cells: r.cells.map((c, j) => (j === colIdx ? val : c)) }
+                              : r
+                          )
+                        );
+                      }}
+                      className="w-full bg-transparent text-right font-mono text-[11px] outline-none focus:bg-amber-50 px-1"
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+
+            {/* TOTAL Row */}
+            <tr className="border-t-2 border-black font-bold">
+              <td className="border border-black p-2 text-center uppercase tracking-wide">
+                TOTAL
+              </td>
+              {computedTotals.map((tot, colIdx) => (
+                <td key={colIdx} className="border border-black p-1 text-right font-mono">
+                  <input
+                    type="text"
+                    value={tot}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setManualTotals((prev) => {
+                        const base = prev ?? [...computedTotals];
+                        return base.map((v, i) => (i === colIdx ? val : v));
+                      });
+                    }}
+                    className="w-full bg-transparent text-right font-bold font-mono text-[11px] outline-none focus:bg-amber-50 px-1"
+                  />
+                </td>
+              ))}
+            </tr>
+          </tbody>
+        </table>
+
+        {/* Lowest Calculated Bidder Award Line */}
+        <div className="mt-3 grid grid-cols-12 items-end gap-2 text-xs">
+          <div className="col-span-3 font-bold text-center">Lowest calculated bidder</div>
+          <div className="col-span-2 text-center">in the amount of</div>
+          <div className="col-span-2 border-b border-black text-center font-bold font-mono">
+            <input
+              type="text"
+              value={displayWinnerAmount}
+              onChange={(e) => setManualWinnerAmount(e.target.value)}
+              className="w-full bg-transparent text-center font-bold font-mono text-xs outline-none focus:bg-amber-50"
+            />
+          </div>
+          <div className="col-span-2 text-center">is awarded to</div>
+          <div className="col-span-3 border-b border-black text-center font-bold">
+            <input
+              type="text"
+              value={displayWinnerName}
+              onChange={(e) => setManualWinnerName(e.target.value)}
+              className="w-full bg-transparent text-center font-bold text-xs outline-none focus:bg-amber-50"
+            />
+          </div>
+        </div>
+
+        {/* 2x3 BAC Signatories Grid (Editable) */}
+        <div className="mt-10 grid grid-cols-3 gap-x-8 gap-y-10 text-center text-xs">
+          {signatories.map((sig, idx) => (
+            <div key={idx}>
+              <input
+                type="text"
+                value={sig.name}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setSignatories((prev) => prev.map((s, i) => (i === idx ? { ...s, name: val } : s)));
+                }}
+                className="w-full bg-transparent text-center font-bold uppercase text-[11px] outline-none focus:bg-amber-50"
+              />
+              <p className="border-t border-black pt-1 italic text-[11px]">
+                {idx < 3
+                  ? "BAC Member"
+                  : idx === 3
+                  ? "End-User/Provisional Member"
+                  : idx === 4
+                  ? "BAC Vice Chair"
+                  : "BAC Chairperson"}
+              </p>
+            </div>
+          ))}
+        </div>
+
+        {/* Bottom Footer: RCC & BAC Sec. Cert. No */}
+        <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-neutral-300 pt-2 text-[11px]">
+          <div>
+            <span className="font-semibold">RCC:</span>{" "}
+            <span className="font-mono font-bold">{rcc || "—"}</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="font-semibold">BAC Sec. Cert. No:</span>
+            <input
+              type="text"
+              value={certNo}
+              onChange={(e) => setCertNo(e.target.value)}
+              className="w-36 bg-transparent font-mono font-bold text-[11px] border-b border-neutral-400 outline-none focus:bg-amber-50"
+            />
+          </div>
+        </div>
+      </div>
     </PrintShell>
   );
 }

@@ -1,8 +1,8 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
-import { normalizeProcurementRole } from "../../../shared/procurementRules";
+import { MIN_PRE_CANVASS_QUOTES, normalizeProcurementRole } from "../../../shared/procurementRules";
 import { DEFAULT_BSC_BAC_MEMBERS } from "./OfficialBacResolutionCanvas";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -55,6 +55,7 @@ export function OfficialBacAbstractOfQuotations({
   const [openingRemarks, setOpeningRemarks] = useState(
     "Quotation envelopes opened pursuant to Section 5.7.1 of the procurement rules setting forth names of bidders and corresponding price quotations."
   );
+  const [lowestCalculatedBidder, setLowestCalculatedBidder] = useState("");
 
   const dashboard = trpc.procurement.dashboard.useQuery(undefined, { retry: false });
   const setup = trpc.procurement.setup.details.useQuery(undefined, { retry: false });
@@ -180,6 +181,15 @@ export function OfficialBacAbstractOfQuotations({
   const winningPrice = winningQuote ? Number(winningQuote.totalPrice) : null;
   const savings = winningPrice !== null ? totalAbc - winningPrice : 0;
   const savingsPct = winningPrice !== null && totalAbc > 0 ? (savings / totalAbc) * 100 : 0;
+
+  // Automatically populate Lowest Calculated Bidder from the lowest compliant RFQ quotation
+  const autoLowestBidderName = winningQuote
+    ? supplierMap.get(winningQuote.supplierId)?.companyName || `Supplier #${winningQuote.supplierId}`
+    : "";
+
+  useEffect(() => {
+    setLowestCalculatedBidder(autoLowestBidderName);
+  }, [rfqId, autoLowestBidderName]);
 
   if (!rfq) return null;
 
@@ -315,7 +325,7 @@ export function OfficialBacAbstractOfQuotations({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={quotes.length < 3}
+                    disabled={quotes.length < MIN_PRE_CANVASS_QUOTES}
                     onClick={() => setOpenModalOpen(true)}
                     className="h-8 rounded-[4px] bg-[#7b1e1e] text-xs font-semibold text-white hover:bg-[#641818]"
                   >
@@ -604,7 +614,7 @@ export function OfficialBacAbstractOfQuotations({
                 <div>
                   <span className="text-[10px] uppercase text-stone-500 font-semibold block">Winning Supplier (S/LCRQ)</span>
                   <p className="font-bold text-stone-900 dark:text-stone-100 text-sm mt-0.5">
-                    {supplierMap.get(winningQuote.supplierId)?.companyName}
+                    {lowestCalculatedBidder || supplierMap.get(winningQuote.supplierId)?.companyName}
                   </p>
                   <p className="text-[10px] text-stone-500">TIN: {supplierMap.get(winningQuote.supplierId)?.tin || "On file"}</p>
                 </div>
@@ -623,8 +633,32 @@ export function OfficialBacAbstractOfQuotations({
                   <p className="text-[10px] text-stone-500">Evaluation: Lot Basis (S/LCRQ)</p>
                 </div>
               </div>
+
+              {/* Encode Lowest Calculated Bidder */}
+              <div className="bg-white/80 dark:bg-[#16202a] p-3 rounded-lg border border-emerald-200 dark:border-emerald-800/60 space-y-1.5">
+                <Label htmlFor={`lcb-input-${rfqId}`} className="text-[11px] font-bold uppercase tracking-wide text-emerald-900 dark:text-emerald-200">
+                  Lowest Calculated Bidder (Auto-filled from Lowest Quote · Editable)
+                </Label>
+                <Input
+                  id={`lcb-input-${rfqId}`}
+                  value={lowestCalculatedBidder}
+                  onChange={(e) => setLowestCalculatedBidder(e.target.value)}
+                  placeholder="Encode Lowest Calculated Bidder..."
+                  className="h-8 text-xs font-semibold bg-white dark:bg-[#151c24]"
+                />
+              </div>
             </div>
           )}
+
+          {/* Responsibility Center Code (Bottom Part) */}
+          <div className="rounded-lg border border-[#e5e0d8] dark:border-[#2d3a4b] bg-[#fbf9f4] dark:bg-[#18212b] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-stone-600 dark:text-stone-300">
+              Responsibility Center Code (RCC):
+            </span>
+            <span className="font-bold font-mono text-[#7b1e1e] dark:text-[#ff837a]">
+              {pr?.responsibilityCenterCode || "— (Not assigned)"}
+            </span>
+          </div>
 
           {/* BAC Committee Composition (Recommending Approval) */}
           <div className="border-t border-[#ece8df] dark:border-[#2b3744] pt-4">
@@ -665,7 +699,7 @@ export function OfficialBacAbstractOfQuotations({
               {pr && winningQuote && (
                 <>
                   <Link
-                    href={`/print/bac-resolution?category=award_of_contract&prId=${pr.id}&resNo=2601-GAS2-${pr.prNumber.replace(/^PR-/, "")}&winningSupplier=${encodeURIComponent(supplierMap.get(winningQuote.supplierId)?.companyName || "")}&awardedAmount=${winningQuote.totalPrice}&rfqNo=${rfq?.rfqNumber || ""}&savings=${savings}`}
+                    href={`/print/bac-resolution?category=award_of_contract&prId=${pr.id}&resNo=2601-GAS2-${pr.prNumber.replace(/^PR-/, "")}&winningSupplier=${encodeURIComponent(lowestCalculatedBidder || supplierMap.get(winningQuote.supplierId)?.companyName || "")}&awardedAmount=${winningQuote.totalPrice}&rfqNo=${rfq?.rfqNumber || ""}&savings=${savings}`}
                   >
                     <Button
                       type="button"
@@ -679,7 +713,7 @@ export function OfficialBacAbstractOfQuotations({
                     </Button>
                   </Link>
                   <Link
-                    href={`/officer/award-resolution?prId=${pr.id}&resNo=BAC-RES-AWARD-2026-${pr.prNumber.replace(/^PR-/, "")}&winningSupplier=${encodeURIComponent(supplierMap.get(winningQuote.supplierId)?.companyName || "")}&awardedAmount=${winningQuote.totalPrice}&rfqNo=${rfq?.rfqNumber || ""}&savings=${savings}`}
+                    href={`/officer/award-resolution?prId=${pr.id}&resNo=BAC-RES-AWARD-2026-${pr.prNumber.replace(/^PR-/, "")}&winningSupplier=${encodeURIComponent(lowestCalculatedBidder || supplierMap.get(winningQuote.supplierId)?.companyName || "")}&awardedAmount=${winningQuote.totalPrice}&rfqNo=${rfq?.rfqNumber || ""}&savings=${savings}`}
                   >
                     <Button
                       type="button"
@@ -701,8 +735,16 @@ export function OfficialBacAbstractOfQuotations({
                 <Button
                   type="button"
                   size="sm"
-                  disabled={quotes.length < 3 || generateAbstract.isPending}
-                  onClick={() => generateAbstract.mutate({ rfqId })}
+                  disabled={quotes.length < MIN_PRE_CANVASS_QUOTES || generateAbstract.isPending}
+                  onClick={() =>
+                    generateAbstract.mutate({
+                      rfqId,
+                      recommendedSupplierId: winningQuote?.supplierId,
+                      recommendationReason: lowestCalculatedBidder
+                        ? `Lowest Calculated Bidder: ${lowestCalculatedBidder}`
+                        : undefined,
+                    })
+                  }
                   className="h-8 rounded-[4px] bg-[#7b1e1e] text-xs font-semibold text-white hover:bg-[#641818]"
                 >
                   {generateAbstract.isPending && <LoaderCircle className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
@@ -715,7 +757,7 @@ export function OfficialBacAbstractOfQuotations({
                   size="sm"
                   disabled={approveAbstract.isPending}
                   onClick={() => {
-                    const winSupplier = supplierMap.get(winningQuote.supplierId)?.companyName;
+                    const winSupplier = lowestCalculatedBidder.trim() || supplierMap.get(winningQuote.supplierId)?.companyName;
                     approveAbstract.mutate({
                       rfqId,
                       winningSupplierId: winningQuote.supplierId,

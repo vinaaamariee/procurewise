@@ -17,6 +17,7 @@ export interface OfficialBacResolutionProps {
   resolutionNumber?: string;
   prNumber?: string;
   rfqNumber?: string;
+  responsibilityCenterCode?: string;
   purposeOrItems?: string;
   approvedBudget?: number | string;
   modeOfProcurement?: string;
@@ -53,6 +54,7 @@ export function OfficialBacResolutionCanvas({
   resolutionNumber = "2601-GAS2-009",
   prNumber = "2026-009",
   rfqNumber,
+  responsibilityCenterCode,
   purposeOrItems = "AM snacks (Burger and Canned Juice/Soda), Packed Meals (Pork,Chicken,Veggie,Rice,Dessert,and Drinking Water),and PM Snacks (Special spaghetti and Canned Juice/ Soda)--Snacks and meals for the evaluation and interview of applicants for private sector representative (PSR).",
   approvedBudget = 53600,
   modeOfProcurement = "Small Value Procurement",
@@ -170,11 +172,11 @@ export function OfficialBacResolutionCanvas({
   const row1 = localMembers.slice(0, 3);
   const row2 = localMembers.slice(3, 6);
 
-  // Common Header
+  // Common Header (Arial 14pt header, Arial 8pt ref code)
   const renderHeader = (title: string) => (
-    <div className="text-center space-y-1 pb-4">
+    <div className="text-center space-y-1 pb-4 font-[Arial,sans-serif]">
       <p
-        className={`text-[11px] font-sans font-semibold tracking-wider uppercase text-neutral-600 ${editableClass}`}
+        className={`text-[11pt] font-semibold tracking-wider uppercase text-neutral-600 ${editableClass}`}
         contentEditable={editable}
         suppressContentEditableWarning
         onBlur={(e) => onFieldChange?.("country", e.currentTarget.innerText)}
@@ -182,7 +184,7 @@ export function OfficialBacResolutionCanvas({
         Republic of the Philippines
       </p>
       <p
-        className={`text-sm font-bold tracking-wide uppercase ${editableClass}`}
+        className={`text-[14pt] font-bold tracking-wide uppercase ${editableClass}`}
         contentEditable={editable}
         suppressContentEditableWarning
         onBlur={(e) => {
@@ -194,7 +196,7 @@ export function OfficialBacResolutionCanvas({
         {localEntityName}
       </p>
       <p
-        className={`text-xs font-semibold uppercase tracking-wider text-[#7b1e1e] ${editableClass}`}
+        className={`text-[11pt] font-semibold uppercase tracking-wider text-[#7b1e1e] ${editableClass}`}
         contentEditable={editable}
         suppressContentEditableWarning
         onBlur={(e) => onFieldChange?.("office", e.currentTarget.innerText)}
@@ -204,7 +206,7 @@ export function OfficialBacResolutionCanvas({
 
       <div className="pt-3">
         <h2
-          className={`text-sm sm:text-base font-bold uppercase underline tracking-tight ${editableClass}`}
+          className={`text-[14pt] font-bold uppercase underline tracking-tight ${editableClass}`}
           contentEditable={editable}
           suppressContentEditableWarning
           onBlur={(e) => {
@@ -214,7 +216,7 @@ export function OfficialBacResolutionCanvas({
         >
           {title}
         </h2>
-        <p className="mt-1 text-xs font-bold font-mono">
+        <p className="mt-1 text-[8pt] font-bold">
           BAC Resolution No.{" "}
           <span
             className={`underline ml-1 font-bold ${editableClass}`}
@@ -228,16 +230,21 @@ export function OfficialBacResolutionCanvas({
           >
             {localResolutionNumber}
           </span>
+          {responsibilityCenterCode ? (
+            <span className="ml-3 text-[8pt] font-normal text-neutral-600 dark:text-neutral-400">
+              · RCC: <strong className="font-bold">{responsibilityCenterCode}</strong>
+            </span>
+          ) : null}
         </p>
       </div>
     </div>
   );
 
-  // Common Recitals (WHEREAS clauses)
+  // Common Recitals (WHEREAS clauses - Arial 11pt content, Arial 8pt ref codes)
   const renderRecitals = () => {
     if (localCategory === "award_of_contract") {
       return (
-        <div className="mt-4 space-y-3.5 text-justify text-[11.5px] leading-[1.6]">
+        <div className="mt-4 space-y-3.5 text-justify font-[Arial,sans-serif] text-[11pt] leading-[1.6]">
           <p className={editableClass} contentEditable={editable} suppressContentEditableWarning>
             <span className="font-bold tracking-wide">WHEREAS</span>, the {localEntityName}, through its Bids and Awards Committee (BAC), conducted quotation canvassing under Alternative Mode of Procurement (<span className="font-semibold underline">{localModeOfProcurement}</span>) pursuant to Section 53.9 of the Revised Implementing Rules and Regulations of Republic Act No. 9184 and Republic Act No. 12009;
           </p>
@@ -248,16 +255,26 @@ export function OfficialBacResolutionCanvas({
 
           <div className="pl-4 border-l-2 border-[#7b1e1e]/40 py-1 space-y-1.5 my-2">
             <p>
-              <span className="font-bold tracking-wide">WHEREAS</span>, Request for Quotation (RFQ No.{" "}
-              <span className={`font-bold font-mono underline ${editableClass}`} contentEditable={editable} suppressContentEditableWarning>
+              <span className="font-bold tracking-wide">WHEREAS</span>, Request for Quotation (<span className="text-[8pt]">RFQ No.{" "}
+              <span className={`font-bold underline ${editableClass}`} contentEditable={editable} suppressContentEditableWarning>
                 {localRfqNumber || localPrNumber}
               </span>{" "}
               / PR No.{" "}
-              <span className={`font-bold font-mono underline ${editableClass}`} contentEditable={editable} suppressContentEditableWarning>
+              <span className={`font-bold underline ${editableClass}`} contentEditable={editable} suppressContentEditableWarning>
                 {localPrNumber}
-              </span>) involves the procurement of:
+              </span>
+              {responsibilityCenterCode ? ` / RCC: ${responsibilityCenterCode}` : ""}</span>) involves the procurement of:
             </p>
-            <p className={`italic font-sans text-[11px] bg-neutral-50 dark:bg-[#141b22] p-2 rounded border border-neutral-200 dark:border-[#2b3744] text-neutral-800 dark:text-[#cbd5e1] ${editableClass}`} contentEditable={editable} suppressContentEditableWarning>
+            <p
+              className={`italic font-[Arial,sans-serif] text-[11pt] bg-neutral-50 dark:bg-[#141b22] p-2 rounded border border-neutral-200 dark:border-[#2b3744] text-neutral-800 dark:text-[#cbd5e1] ${editableClass}`}
+              contentEditable={editable}
+              suppressContentEditableWarning
+              onBlur={(e) => {
+                const val = e.currentTarget.innerText.replace(/^["“]|["”]$/g, "").trim();
+                setLocalPurposeOrItems(val);
+                onFieldChange?.("purposeOrItems", val);
+              }}
+            >
               &ldquo;{localPurposeOrItems}&rdquo;
             </p>
             <p>
@@ -294,7 +311,7 @@ export function OfficialBacResolutionCanvas({
     }
 
     return (
-      <div className="mt-4 space-y-3.5 text-justify text-[11.5px] leading-[1.6]">
+      <div className="mt-4 space-y-3.5 text-justify font-[Arial,sans-serif] text-[11pt] leading-[1.6]">
         <p className={editableClass} contentEditable={editable} suppressContentEditableWarning>
           <span className="font-bold tracking-wide">WHEREAS</span>, Section 48 Rule XVI of the Revised Implementing Rules and Regulations of RA 9184 allows Alternative Mode of Procurement subject to prior approval of the HOPE thru Annual Procurement Plan (APP) and only to promote economy and efficiency;
         </p>
@@ -313,9 +330,9 @@ export function OfficialBacResolutionCanvas({
 
         <div className="pl-4 border-l-2 border-[#7b1e1e]/40 py-1 space-y-1.5 my-2">
           <p>
-            <span className="font-bold tracking-wide">WHEREAS</span>, Purchase Request No.{" "}
+            <span className="font-bold tracking-wide">WHEREAS</span>, Purchase Request (<span className="text-[8pt]">No.{" "}
             <span
-              className={`font-bold font-mono underline ${editableClass}`}
+              className={`font-bold underline ${editableClass}`}
               contentEditable={editable}
               suppressContentEditableWarning
               onBlur={(e) => {
@@ -325,15 +342,16 @@ export function OfficialBacResolutionCanvas({
               }}
             >
               {localPrNumber}
-            </span>{" "}
+            </span>
+            {responsibilityCenterCode ? ` · RCC: ${responsibilityCenterCode}` : ""}</span>){" "}
             involves the procurement of:
           </p>
           <p
-            className={`italic font-sans text-[11px] bg-neutral-50 dark:bg-[#141b22] p-2 rounded border border-neutral-200 dark:border-[#2b3744] text-neutral-800 dark:text-[#cbd5e1] ${editableClass}`}
+            className={`italic font-[Arial,sans-serif] text-[11pt] bg-neutral-50 dark:bg-[#141b22] p-2 rounded border border-neutral-200 dark:border-[#2b3744] text-neutral-800 dark:text-[#cbd5e1] ${editableClass}`}
             contentEditable={editable}
             suppressContentEditableWarning
             onBlur={(e) => {
-              const val = e.currentTarget.innerText.trim();
+              const val = e.currentTarget.innerText.replace(/^["“]|["”]$/g, "").trim();
               setLocalPurposeOrItems(val);
               onFieldChange?.("purposeOrItems", val);
             }}

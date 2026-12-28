@@ -287,7 +287,7 @@ export function RfqPage() {
         </div>
       </form>
     )}
-    {mode === "quotation" && <QuotationForm rfqs={dashboard.data?.rfqs ?? []} suppliers={setup.data?.suppliers ?? []} isSaving={addQuotation.isPending} onCancel={() => setMode(null)} onCreate={(input) => addQuotation.mutate(input)} />}
+    {mode === "quotation" && <QuotationForm rfqs={dashboard.data?.rfqs ?? []} prItems={dashboard.data?.purchaseRequestItems ?? []} suppliers={setup.data?.suppliers ?? []} isSaving={addQuotation.isPending} onCancel={() => setMode(null)} onCreate={(input) => addQuotation.mutate(input)} />}
 
     {/* Procedure 5.7 Workflow Guidance Banner */}
     <div className="mt-6 rounded-lg border border-[#d5cfc4] dark:border-[#384554] bg-[#fbf9f5] dark:bg-[#151c24] p-4 text-xs text-[#4b5563] dark:text-[#a0aec0]">
@@ -482,12 +482,14 @@ export function RfqPage() {
 
 function QuotationForm({
   rfqs,
+  prItems,
   suppliers,
   isSaving,
   onCancel,
   onCreate,
 }: {
-  rfqs: Array<{ id: number; rfqNumber: string }>;
+  rfqs: Array<{ id: number; rfqNumber: string; purchaseRequestId: number }>;
+  prItems: Array<{ id: number; purchaseRequestId: number; description: string; quantity: string; unit: string }>;
   suppliers: Array<{ id: number; supplierCode: string; companyName: string }>;
   isSaving: boolean;
   onCancel: () => void;
@@ -495,6 +497,7 @@ function QuotationForm({
     rfqId: number;
     supplierId: number;
     totalPrice: number;
+    itemPrices?: Array<{ itemId: number; totalPrice: number | "none" }>;
     deliveryDays: number;
     isCompliant: boolean;
     notes?: string;
@@ -503,25 +506,58 @@ function QuotationForm({
   const [rfqId, setRfqId] = useState("");
   const [supplierId, setSupplierId] = useState("");
   const [totalPrice, setTotalPrice] = useState("");
+  const [itemPriceMap, setItemPriceMap] = useState<Record<number, string>>({});
   const [deliveryDays, setDeliveryDays] = useState("");
   const [isCompliant, setIsCompliant] = useState("yes");
   const [notes, setNotes] = useState("");
 
+  const selectedRfq = rfqs.find((r) => String(r.id) === rfqId);
+  const linkedItems = selectedRfq
+    ? prItems.filter((it) => it.purchaseRequestId === selectedRfq.purchaseRequestId)
+    : [];
+
+  const handleItemPriceChange = (itemId: number, val: string) => {
+    const next = { ...itemPriceMap, [itemId]: val };
+    setItemPriceMap(next);
+    const sum = linkedItems.reduce((acc, it) => {
+      const raw = (next[it.id] ?? "").trim();
+      const num = Number(raw);
+      return acc + (!isNaN(num) && num > 0 ? num : 0);
+    }, 0);
+    if (sum > 0) {
+      setTotalPrice(sum.toFixed(2));
+    }
+    if (linkedItems.some((it) => (next[it.id] ?? "").trim().toLowerCase() === "none")) {
+      setIsCompliant("no");
+    }
+  };
+
   return (
     <FormShell
       title="Supplier quotation"
-      description="Each supplier may provide one quotation per RFQ."
+      description="Each supplier may provide one quotation per RFQ. Enter per-item amounts (or 'none') to autofill the AOQ table."
       icon={<FileSearch className="h-4 w-4" />}
       className="mt-7 w-full min-w-0"
       onSubmit={(event) => {
         event.preventDefault();
-        if (!rfqId || !supplierId || Number(totalPrice) <= 0 || Number(deliveryDays) < 0) {
+        if (!rfqId || !supplierId || Number(totalPrice) < 0 || !totalPrice.trim() || Number(deliveryDays) < 0) {
           return toast.error("Complete the RFQ, supplier, price, and delivery fields.");
         }
+        const itemPrices = linkedItems.length
+          ? linkedItems.map((it) => {
+              const raw = (itemPriceMap[it.id] ?? "").trim();
+              if (raw.toLowerCase() === "none") {
+                return { itemId: it.id, totalPrice: "none" as const };
+              }
+              const n = Number(raw);
+              return { itemId: it.id, totalPrice: !isNaN(n) && n >= 0 ? n : 0 };
+            })
+          : undefined;
         onCreate({
           rfqId: Number(rfqId),
           supplierId: Number(supplierId),
-          totalPrice: Number(totalPrice),
+          totalPrice: Number(totalPrice) || 0,
+          itemPrices,
           deliveryDays: Number(deliveryDays),
           isCompliant: isCompliant === "yes",
           notes: notes.trim() || undefined,
@@ -603,6 +639,35 @@ function QuotationForm({
           />
         </Field>
       </div>
+
+      {linkedItems.length > 0 && (
+        <div className="mt-4 rounded-lg border border-border bg-muted/20 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-foreground">
+              Per-Item Quoted Prices (Autofills AOQ Table)
+            </span>
+            <span className="text-[11px] text-muted-foreground">
+              Enter amount or <code>none</code> if not quoted
+            </span>
+          </div>
+          <div className="divide-y divide-border">
+            {linkedItems.map((it) => (
+              <div key={it.id} className="py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="min-w-0 flex-1 truncate">
+                  <strong>{it.quantity} {it.unit}</strong> — {it.description}
+                </span>
+                <Input
+                  type="text"
+                  value={itemPriceMap[it.id] ?? ""}
+                  onChange={(e) => handleItemPriceChange(it.id, e.target.value)}
+                  placeholder="0.00 or none"
+                  className="h-8 w-32 text-right text-xs font-mono"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="mt-5 flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onCancel} className="h-9 rounded-[4px] text-xs">
