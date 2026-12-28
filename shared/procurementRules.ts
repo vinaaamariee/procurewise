@@ -153,6 +153,16 @@ export function hasValidSupplierQuotationCount(quoteCount: number): boolean {
   return quoteCount >= MIN_PRE_CANVASS_QUOTES && quoteCount <= MAX_PRE_CANVASS_QUOTES;
 }
 
+export function isPrVerifiedForPrinting(pr: {
+  status?: string | null;
+  procurementReviewedById?: number | null;
+} | null | undefined): boolean {
+  if (!pr) return false;
+  if (!pr.procurementReviewedById) return false;
+  const blockedStatuses = new Set(["draft", "procurement_review", "returned", "rejected"]);
+  return !blockedStatuses.has(pr.status ?? "");
+}
+
 export function canReserveBudget(allottedAmount: number | string, committedAmount: number | string, requestAmount: number | string) {
   return Number(requestAmount) <= Number(allottedAmount) - Number(committedAmount);
 }

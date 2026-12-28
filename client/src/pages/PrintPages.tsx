@@ -5,6 +5,8 @@ import { ArrowLeft, Printer } from "lucide-react";
 import { useLocation, useSearch } from "wouter";
 import { OfficialBacResolutionCanvas } from "@/components/OfficialBacResolutionCanvas";
 import { OfficialPurchaseOrderCanvas } from "@/components/OfficialPurchaseOrderCanvas";
+import { OfficialPurchaseRequestCanvas } from "@/components/OfficialPurchaseRequestCanvas";
+import { isPrVerifiedForPrinting } from "../../../shared/procurementRules";
 
 const BSC_HEADER_URL = "/header.png";
 const BSC_FOOTER_URL = "/footer.png";
@@ -442,6 +444,86 @@ export function PrintPurchaseOrderPage() {
         showInstructions={false}
       />
     </div>
+  );
+}
+
+export function PrintPurchaseRequestPage() {
+  const [, setLocation] = useLocation();
+  const id = useId("id");
+  const detail = trpc.procurement.purchaseRequests.detail.useQuery(
+    { purchaseRequestId: id },
+    { enabled: id > 0, retry: false }
+  );
+  const setup = trpc.procurement.setup.details.useQuery(undefined, { retry: false });
+
+  if (detail.isLoading) {
+    return (
+      <div className="mx-auto max-w-[900px] py-12">
+        <Loading />
+      </div>
+    );
+  }
+
+  const pr = detail.data?.purchaseRequest;
+  if (!pr) {
+    return (
+      <div className="mx-auto max-w-[900px] py-12">
+        <NotFound />
+      </div>
+    );
+  }
+
+  const verified = isPrVerifiedForPrinting(pr);
+  if (!verified) {
+    return (
+      <div className="mx-auto max-w-[720px] py-12 px-4">
+        <div className="rounded-xl border-2 border-amber-300 bg-amber-50 p-6 text-center dark:border-amber-800 dark:bg-amber-950/40">
+          <h2 className="text-lg font-bold text-amber-950 dark:text-amber-100">
+            Procurement Officer Verification Required
+          </h2>
+          <p className="mt-2 text-sm text-amber-900 dark:text-amber-200">
+            Purchase Request <strong>{pr.prNumber}</strong> cannot be printed yet. It must first be verified by the Procurement Officer.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setLocation("/purchase-requests")}
+            className="mt-4"
+          >
+            <ArrowLeft className="mr-1.5 h-4 w-4" />
+            Back to Purchase Requests
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const office = setup.data?.offices.find((o) => o.id === pr.officeId);
+  const items = (detail.data?.items ?? []).map((item) => ({
+    stockPropertyNo: item.stockPropertyNo || "",
+    description: item.description,
+    quantity: String(item.quantity),
+    unit: item.unit,
+    estimatedUnitCost: String(item.estimatedUnitCost),
+  }));
+
+  return (
+    <PrintShell title={`PURCHASE REQUEST · ${pr.prNumber}`}>
+      <OfficialPurchaseRequestCanvas
+        entityName={setup.data?.settings?.entityName || "Batanes State College"}
+        fundCluster={pr.fundCluster || ""}
+        officeSection={office ? `${office.code} — ${office.name}` : ""}
+        responsibilityCenterCode={pr.responsibilityCenterCode || ""}
+        purpose={pr.purpose}
+        requestedByName=""
+        requestedByDesignation={pr.requesterDesignation || ""}
+        approvedByName={setup.data?.settings?.authorizedOfficialName || ""}
+        approvedByDesignation={setup.data?.settings?.authorizedOfficialDesignation || ""}
+        items={items}
+        isVerified={true}
+        verifiedAt={pr.updatedAt}
+      />
+    </PrintShell>
   );
 }
 

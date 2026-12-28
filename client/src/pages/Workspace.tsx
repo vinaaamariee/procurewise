@@ -19,10 +19,10 @@ import { ResubmitPurchaseRequestModal } from "@/components/ResubmitPurchaseReque
 import { AuditHistoryDrawer, QuietCompliancePill } from "@/components/compliance";
 import { trpc } from "@/lib/trpc";
 import { formatFriendlyError } from "@/lib/formatError";
-import { countValidPreCanvassQuotes, detectMixedCategories, hasRequiredSupplierQuotations, normalizeProcurementRole, SECTION_5_1_1_CATEGORIES } from "../../../shared/procurementRules";
-import { AlertTriangle, ArrowLeft, ArrowRight, Download, Eye, CheckCircle2, CircleAlert, ChevronDown, ChevronUp, ExternalLink, FileCheck, FileCheck2, FileSearch, FileText, Folder, Info, LoaderCircle, MailCheck, Plus, PlusCircle, Search, Send, ShieldAlert, Star, Trash2, Upload, UploadCloud, X } from "lucide-react";
+import { countValidPreCanvassQuotes, detectMixedCategories, hasRequiredSupplierQuotations, isPrVerifiedForPrinting, normalizeProcurementRole, SECTION_5_1_1_CATEGORIES } from "../../../shared/procurementRules";
+import { AlertTriangle, ArrowLeft, ArrowRight, Download, Eye, CheckCircle2, CircleAlert, ChevronDown, ChevronUp, ExternalLink, FileCheck, FileCheck2, FileSearch, FileText, Folder, Info, LoaderCircle, MailCheck, Plus, PlusCircle, Printer, Search, Send, ShieldAlert, Star, Trash2, Upload, UploadCloud, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearch } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { toast } from "sonner";
 
 type WorkspaceKind = "rfq" | "po" | "plans" | "suppliers" | "budgets" | "analytics" | "audit";
@@ -1012,6 +1012,7 @@ function PurchaseRequestTable({
     );
   }, [records]);
 
+  const [, setLocation] = useLocation();
   // Helper to count quotes for a PR using unified validation helper
   const getQuotesCount = (prId: number) => {
     const pc = preCanvasses.find((item) => item.purchaseRequestId === prId);
@@ -1022,6 +1023,7 @@ function PurchaseRequestTable({
   return <RecordTable><RecordTableHeader><tr><th className="px-4 py-3 font-semibold">PR number</th><th className="px-4 py-3 font-semibold">Purpose</th><th className="px-4 py-3 font-semibold">Amount</th><th className="px-4 py-3 font-semibold">Status / history</th><th className="px-4 py-3 font-semibold">Created</th><th className="px-4 py-3 font-semibold">Action</th></tr></RecordTableHeader><tbody className="divide-y divide-[#efebe4] dark:divide-[#46515c]">{sortedRecords.map((record) => {
     const quotesCount = getQuotesCount(record.id);
     const hasEnoughQuotes = hasRequiredSupplierQuotations(quotesCount);
+    const canPrintPr = isPrVerifiedForPrinting(record);
 
     return <tr key={record.id} onClick={() => onSelectPr?.(record.id)} className={`cursor-pointer transition-colors ${selectedPrId === record.id ? "bg-[#fbf7f0] dark:bg-[#2b3540] ring-1 ring-inset ring-[#7b1e1e]/25 dark:ring-[#ff837a]/30" : "hover:bg-[#fdfcf9] dark:hover:bg-[#232c35]"}`}><td className="px-4 py-3 font-semibold text-[#7b1e1e] dark:text-[#ff837a]">{record.prNumber}<PurchaseRequestHistory purchaseRequestId={record.id} /></td><td className="max-w-[350px] px-4 py-3 text-[#3e4855] dark:text-[#f1f5f8]">{record.purpose}</td><td className="px-4 py-3 text-[#3e4855] dark:text-[#f1f5f8]">₱{Number(record.totalEstimate).toLocaleString("en-PH", { minimumFractionDigits: 2 })}</td><td className="px-4 py-3">{(() => { const s = getPrStatusDisplay(record.status); return <StatusBadge tone={s.tone}>{s.label}</StatusBadge>; })()}{record.status === "draft" && <span className={`ml-2 inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${hasEnoughQuotes ? "bg-[#eff9f2] text-[#27633b] dark:bg-[#1a3824] dark:text-[#8ce6aa]" : "bg-[#fffaf0] text-[#9a6d19] dark:bg-[#342817] dark:text-[#f0c36a]"}`}>{quotesCount < 1 ? `${quotesCount}/1 Canvass Quote (Min 1)` : `${quotesCount}/10 Canvass Quotes`}</span>}{record.rejectionCount ? <p className="mt-1 text-[10px] text-[#9c2525] dark:text-[#ff837a]">Rejected {record.rejectionCount} time{record.rejectionCount === 1 ? "" : "s"}{record.rejectionReason ? `: ${record.rejectionReason}` : ""}</p> : null}</td><td className="px-4 py-3 text-[#74808c] dark:text-[#d1dae2]">{new Date(record.createdAt).toLocaleDateString("en-PH")}</td><td className="px-4 py-3">{rejectingId === record.id ? <div className="min-w-[220px]"><Textarea value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Reason for rejection (required)" className="min-h-16 text-[11px]" /><div className="mt-2 flex gap-1.5"><Button size="sm" variant="outline" onClick={() => { setRejectingId(null); setReason(""); }} className="h-7 text-[10px]">Cancel</Button><Button size="sm" disabled={reason.trim().length < 10} onClick={() => { onReject(record.id, reason.trim()); setRejectingId(null); setReason(""); }} className="h-7 bg-[#9c2525] text-[10px] text-white hover:bg-[#7d1d1d]">Reject</Button></div></div> : <div className="flex flex-wrap gap-1.5">{record.status === "draft" && (
       <Button
@@ -1068,6 +1070,21 @@ function PurchaseRequestTable({
         Update and Resubmit
       </Button>
     )}
+    <Button
+      size="sm"
+      type="button"
+      variant="outline"
+      disabled={!canPrintPr}
+      title={canPrintPr ? "Print verified Purchase Request" : "Awaiting PO verification before printing"}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (canPrintPr) setLocation(`/print/purchase-request?id=${record.id}`);
+      }}
+      className="h-7 rounded-[4px] px-2.5 text-[10px]"
+    >
+      <Printer className="mr-1 h-3 w-3" />
+      {canPrintPr ? "Print PR" : "Print (Verify PO)"}
+    </Button>
     {record.status !== "draft" && record.status !== "returned" && !canReject && <span className="text-[11px] text-[#87909b] dark:text-[#aeb9c4]">{record.status === "delivered" ? "Final records in progress" : "In progress"}</span>}
   </div>}</td></tr>;
   })}</tbody></RecordTable>;

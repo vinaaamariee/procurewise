@@ -17,6 +17,9 @@ type OfficialPurchaseRequestCanvasProps = {
   approvedByName?: string;
   approvedByDesignation?: string;
   items: OfficialPurchaseRequestItem[];
+  isVerified?: boolean;
+  verifiedByName?: string | null;
+  verifiedAt?: string | Date | null;
 };
 
 const MINIMUM_OFFICIAL_ROWS = 24;
@@ -40,7 +43,7 @@ function displayLineTotal(item?: OfficialPurchaseRequestItem) {
   return (quantity * cost).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
-export function OfficialPurchaseRequestCanvas({ entityName, fundCluster, officeSection, responsibilityCenterCode, purpose, requestedByName, requestedByDesignation, approvedByName, approvedByDesignation, items }: OfficialPurchaseRequestCanvasProps) {
+export function OfficialPurchaseRequestCanvas({ entityName, fundCluster, officeSection, responsibilityCenterCode, purpose, requestedByName, requestedByDesignation, approvedByName, approvedByDesignation, items, isVerified, verifiedByName, verifiedAt }: OfficialPurchaseRequestCanvasProps) {
   const visibleRows = Math.max(MINIMUM_OFFICIAL_ROWS, items.length);
   const purposeLines = purpose ? purpose.split(/\r?\n/).slice(0, 3) : [];
 
@@ -121,6 +124,19 @@ export function OfficialPurchaseRequestCanvas({ entityName, fundCluster, officeS
           ))}
         </tbody>
       </table>
+      {isVerified !== undefined && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-black pt-2 text-[10px]">
+          <span className={isVerified ? "font-bold text-emerald-800" : "font-bold text-amber-800"}>
+            {isVerified ? "VERIFIED BY PROCUREMENT OFFICER" : "UNVERIFIED — PENDING PO VERIFICATION"}
+          </span>
+          {isVerified && (
+            <span className="text-slate-700">
+              {verifiedByName ? `Verified by: ${verifiedByName}` : "Procurement Officer Verified"}
+              {verifiedAt ? ` · ${new Date(verifiedAt).toLocaleString("en-PH")}` : ""}
+            </span>
+          )}
+        </div>
+      )}
     </section>
   );
 }

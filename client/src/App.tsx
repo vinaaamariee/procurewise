@@ -63,6 +63,9 @@ const PrintPreCanvassAbstractPage = lazy(() =>
 const PrintPurchaseOrderPage = lazy(() =>
   import("./pages/PrintPages").then((m) => ({ default: m.PrintPurchaseOrderPage })),
 );
+const PrintPurchaseRequestPage = lazy(() =>
+  import("./pages/PrintPages").then((m) => ({ default: m.PrintPurchaseRequestPage })),
+);
 const PrintTransmittalPage = lazy(() =>
   import("./pages/PrintPages").then((m) => ({ default: m.PrintTransmittalPage })),
 );
@@ -201,6 +204,7 @@ function Router() {
       <Route path={"/print/transmittal"}>{protectedPage(<PrintTransmittalPage />)}</Route>
       <Route path={"/print/bac-resolution"}>{protectedPage(<PrintBacResolutionPage />)}</Route>
       <Route path={"/print/purchase-order"}>{protectedPage(<PrintPurchaseOrderPage />)}</Route>
+      <Route path={"/print/purchase-request"}>{protectedPage(<PrintPurchaseRequestPage />)}</Route>
       <Route path={"/print/pre-canvass-abstract"}>{protectedPage(<PrintPreCanvassAbstractPage />)}</Route>
       <Route path={"/plans"}>{protectedPage(<PlansPage />)}</Route>
       <Route path={"/suppliers"}>{protectedPage(<SupplierRegistryPage />)}</Route>
