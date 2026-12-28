@@ -3351,6 +3351,38 @@ export async function assignPurchaseRequestOfficer(
   return { success: true };
 }
 
+export async function updatePurchaseRequestRcc(
+  input: { purchaseRequestId: number; responsibilityCenterCode: string },
+  user: User,
+  options?: ProcurementWorkflowOptions
+) {
+  const db = options?.db ?? await requireDb();
+  const recordAudit = options?.recordAudit ?? writeAuditEvent;
+  const actorRole = normalizeProcurementRole(user.role);
+  if (!roleCanAct(actorRole, ["procurement_staff", "procurement_officer", "admin"])) {
+    throw new Error("Only Procurement Staff, Procurement Officer, or Admin may assign Responsibility Center Codes.");
+  }
+  const [pr] = await db.select().from(purchaseRequests).where(eq(purchaseRequests.id, input.purchaseRequestId)).limit(1);
+  if (!pr) throw new Error("Purchase Request not found.");
+  const rcc = input.responsibilityCenterCode.trim();
+  if (!rcc) throw new Error("Responsibility Center Code cannot be empty.");
+
+  await db
+    .update(purchaseRequests)
+    .set({ responsibilityCenterCode: rcc, updatedAt: new Date() })
+    .where(eq(purchaseRequests.id, pr.id));
+
+  await recordAudit({
+    entityType: "purchase_request",
+    entityId: pr.id,
+    action: "rcc_assigned",
+    performedById: user.id,
+    performedByRole: actorRole,
+    details: { prNumber: pr.prNumber, responsibilityCenterCode: rcc },
+  });
+  return { ...pr, responsibilityCenterCode: rcc };
+}
+
 export async function getPurchaseRequestHistory(
   purchaseRequestId: number,
   user: User,

@@ -6,10 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useSupabaseRealtime } from "@/hooks/useSupabaseRealtime";
 import { trpc } from "@/lib/trpc";
+import { IntegratedPreCanvassModal } from "@/components/IntegratedPreCanvassModal";
 import {
-  countValidPreCanvassQuotes,
-  hasValidSupplierQuotationCount,
-  MIN_PRE_CANVASS_QUOTES,
   normalizeProcurementRole,
 } from "../../../shared/procurementRules";
 import {
@@ -54,6 +52,8 @@ export function PmrRegistryPage() {
 
   // Dialog states
   const [selectedPrId, setSelectedPrId] = useState<number | null>(null);
+  const [rccInput, setRccInput] = useState("");
+  const [canvassModalPr, setCanvassModalPr] = useState<{ id: number; prNumber: string; purpose: string; totalEstimate: string; officeId?: number; status: string } | null>(null);
   const [previewDoc, setPreviewDoc] = useState<{ url: string; title: string; mimeType: string } | null>(null);
   const openDocPreview = (doc: { storageUrl: string; originalFileName: string; mimeType: string } | null | undefined) => {
     if (!doc) return;
@@ -98,6 +98,19 @@ export function PmrRegistryPage() {
       void utils.procurement.audit.list.invalidate({ action: "recorded_to_pmr" });
     },
   });
+
+  const assignRccMutation = trpc.procurement.purchaseRequests.assignRcc.useMutation({
+    onSuccess: (data) => {
+      toast.success(`Saved RCC "${data.responsibilityCenterCode}" to ${data.prNumber}.`);
+      void utils.procurement.purchaseRequests.list.invalidate();
+      if (selectedPrId) void utils.procurement.purchaseRequests.detail.invalidate({ purchaseRequestId: selectedPrId });
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  useEffect(() => {
+    setRccInput(prDetailQuery.data?.purchaseRequest?.responsibilityCenterCode || "");
+  }, [prDetailQuery.data?.purchaseRequest?.id, prDetailQuery.data?.purchaseRequest?.responsibilityCenterCode]);
 
   const verifyMutation = trpc.procurement.purchaseRequests.verifyPackage.useMutation({
     onSuccess: (data) => {
@@ -1025,6 +1038,50 @@ export function PmrRegistryPage() {
                 )}
               </div>
 
+              {/* Responsibility Center Code (RCC) Assignment */}
+              {isStaffOrOfficer && (
+                <div className="rounded-lg border border-border bg-card p-3 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label htmlFor="staff-rcc-input" className="text-xs font-semibold text-foreground">
+                      Responsibility Center Code (RCC)
+                    </Label>
+                    <span
+                      className={
+                        prDetailQuery.data.purchaseRequest.responsibilityCenterCode
+                          ? "rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300"
+                          : "rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:text-amber-300"
+                      }
+                    >
+                      {prDetailQuery.data.purchaseRequest.responsibilityCenterCode ? "Assigned" : "Unassigned"}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Input
+                      id="staff-rcc-input"
+                      value={rccInput}
+                      onChange={(e) => setRccInput(e.target.value)}
+                      placeholder="e.g., 10-001-02 or OVPAA-101"
+                      className="h-8 flex-1 min-w-[180px] text-xs"
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={assignRccMutation.isPending || !rccInput.trim()}
+                      onClick={() =>
+                        assignRccMutation.mutate({
+                          purchaseRequestId: prDetailQuery.data.purchaseRequest.id,
+                          responsibilityCenterCode: rccInput.trim(),
+                        })
+                      }
+                      className="h-8 bg-[#881337] hover:bg-[#70102e] text-white text-xs"
+                    >
+                      {assignRccMutation.isPending && <LoaderCircle className="mr-1.5 h-3 w-3 animate-spin" />}
+                      Save RCC
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               {/* Procurement Tracking Slip Snippet */}
               <div className="rounded-lg border border-border bg-card p-3">
                 <div className="flex items-center justify-between">
@@ -1058,53 +1115,57 @@ export function PmrRegistryPage() {
               Close
             </Button>
             <div className="flex items-center gap-2">
-              {isOfficerOrAdmin && prDetailQuery.data && !prDetailQuery.data.purchaseRequest.procurementReviewedById && (() => {
-                const validQuoteCount = prDetailQuery.data.preCanvass
-                  ? countValidPreCanvassQuotes(
-                      prDetailQuery.data.preCanvassQuotes ?? [],
-                      prDetailQuery.data.preCanvass.id
-                    )
-                  : 0;
-                const isPreCanvassReady = Boolean(
-                  prDetailQuery.data.preCanvass && hasValidSupplierQuotationCount(validQuoteCount)
-                );
-                return (
-                  <Button
-                    size="sm"
-                    disabled={verifyMutation.isPending || !isPreCanvassReady}
-                    title={
-                      !isPreCanvassReady
-                        ? `Complete Pre-Canvass & ${MIN_PRE_CANVASS_QUOTES} Quotes (${validQuoteCount}/${MIN_PRE_CANVASS_QUOTES} recorded) in Step 5.1 before verifying.`
-                        : undefined
-                    }
-                    onClick={() => verifyMutation.mutate({ purchaseRequestId: prDetailQuery.data.purchaseRequest.id })}
-                    className="bg-emerald-700 hover:bg-emerald-800 text-white gap-1.5 disabled:opacity-50"
-                  >
-                    {verifyMutation.isPending && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-                    <ShieldCheck className="h-3.5 w-3.5" />
-                    Verify PR &amp; PPMP
-                  </Button>
-                );
-              })()}
-
-              {isStaffOrOfficer && prDetailQuery.data && (
+              {isOfficerOrAdmin && prDetailQuery.data && !prDetailQuery.data.purchaseRequest.procurementReviewedById && (
                 <Button
                   size="sm"
-                  disabled={!prDetailQuery.data.purchaseRequest.procurementReviewedById}
-                  onClick={() => {
-                    const pr = prDetailQuery.data.purchaseRequest;
-                    setSelectedPrId(null);
-                    setRecordPmrPr({
-                      id: pr.id,
-                      prNumber: pr.prNumber,
-                      purpose: pr.purpose,
-                      isVerified: Boolean(pr.procurementReviewedById),
-                    });
-                  }}
-                  className="bg-rose-700 hover:bg-rose-800 text-white"
+                  disabled={verifyMutation.isPending}
+                  onClick={() => verifyMutation.mutate({ purchaseRequestId: prDetailQuery.data.purchaseRequest.id })}
+                  className="bg-emerald-700 hover:bg-emerald-800 text-white gap-1.5 disabled:opacity-50"
                 >
-                  Record to PMR
+                  {verifyMutation.isPending && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
+                  <ShieldCheck className="h-3.5 w-3.5" />
+                  Verify PR &amp; PPMP
                 </Button>
+              )}
+
+              {isStaffOrOfficer && prDetailQuery.data && (
+                <>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      const pr = prDetailQuery.data.purchaseRequest;
+                      setCanvassModalPr({
+                        id: pr.id,
+                        prNumber: pr.prNumber,
+                        purpose: pr.purpose,
+                        totalEstimate: pr.totalEstimate,
+                        officeId: pr.officeId,
+                        status: pr.status,
+                      });
+                    }}
+                    className="border-[#881337]/40 text-[#881337] hover:bg-[#881337]/10 dark:text-rose-300"
+                  >
+                    Supplier Canvass
+                  </Button>
+                  <Button
+                    size="sm"
+                    disabled={!prDetailQuery.data.purchaseRequest.procurementReviewedById}
+                    onClick={() => {
+                      const pr = prDetailQuery.data.purchaseRequest;
+                      setSelectedPrId(null);
+                      setRecordPmrPr({
+                        id: pr.id,
+                        prNumber: pr.prNumber,
+                        purpose: pr.purpose,
+                        isVerified: Boolean(pr.procurementReviewedById),
+                      });
+                    }}
+                    className="bg-rose-700 hover:bg-rose-800 text-white"
+                  >
+                    Record to PMR
+                  </Button>
+                </>
               )}
             </div>
           </DialogFooter>
@@ -1369,6 +1430,25 @@ export function PmrRegistryPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
+      )}
+      {/* Supplier Canvass Modal (Procurement Staff) */}
+      {canvassModalPr && (
+        <IntegratedPreCanvassModal
+          open={Boolean(canvassModalPr)}
+          mode="officer_review"
+          onOpenChange={(open) => {
+            if (!open) {
+              setCanvassModalPr(null);
+              if (selectedPrId) void utils.procurement.purchaseRequests.detail.invalidate({ purchaseRequestId: selectedPrId });
+              void utils.procurement.dashboard.invalidate();
+            }
+          }}
+          purchaseRequest={canvassModalPr}
+          onCompleted={() => {
+            if (selectedPrId) void utils.procurement.purchaseRequests.detail.invalidate({ purchaseRequestId: selectedPrId });
+            void utils.procurement.dashboard.invalidate();
+          }}
+        />
       )}
     </div>
   );

@@ -260,9 +260,6 @@ export const NAV_ITEMS: NavItemConfig[] = [
     icon: Layers,
     section: "procedure_steps",
     roles: [
-      "procurement_officer",
-      "procurement_officer_i",
-      "procurement_officer_ii",
       "procurement_staff",
       "bac",
       "bac_secretariat",
@@ -715,7 +712,6 @@ export default function DashboardLayout({
       const allowedOfficerPaths = [
         "/dashboard",
         "/officer/pr-verification",
-        "/officer/rfq-distribution",
         "/officer/philgeps",
         "/officer/transmittals",
         "/officer/transmittal-register",

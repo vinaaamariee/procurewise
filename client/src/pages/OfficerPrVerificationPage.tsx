@@ -471,6 +471,7 @@ export function OfficerPrVerificationPage() {
                 <tr>
                   <th className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-300">PR Number & Date</th>
                   <th className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-300">Purpose & Office</th>
+                  <th className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-300">PR Items (End-User)</th>
                   <th className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-300">Linked PPMP Entry</th>
                   <th className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-300">End-User Attachments</th>
                   <th className="px-4 py-3 font-semibold text-slate-700 dark:text-slate-300">Section 5.1.1 Category Check</th>
@@ -506,6 +507,29 @@ export function OfficerPrVerificationPage() {
                         <div className="text-[11px] text-slate-500">
                           {item.office?.name || pr.entityName} · Cluster {pr.fundCluster}
                         </div>
+                      </td>
+                      <td className="px-4 py-3 max-w-[240px]">
+                        {item.items?.length ? (
+                          <div
+                            className="space-y-0.5 text-xs"
+                            title={item.items
+                              .map((it: any) => `${it.quantity} ${it.unit} — ${it.description}`)
+                              .join("\n")}
+                          >
+                            {item.items.slice(0, 2).map((it: any, i: number) => (
+                              <div key={it.id ?? i} className="truncate text-slate-700 dark:text-slate-300">
+                                <span className="font-semibold tabular-nums">{it.quantity} {it.unit}</span> — {it.description}
+                              </div>
+                            ))}
+                            {item.items.length > 2 && (
+                              <div className="text-[11px] font-medium text-[#881337] dark:text-rose-400">
+                                +{item.items.length - 2} more item(s) ({item.items.length} total)
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400">No items</span>
+                        )}
                       </td>
                       <td className="px-4 py-3 max-w-[180px]">
                         {item.linkedPpmp ? (
@@ -590,17 +614,6 @@ export function OfficerPrVerificationPage() {
                                 <FileText className="h-2.5 w-2.5" /> Pre-Canvass
                               </a>
                             ) : null}
-
-                            {/* Quotes Count */}
-                            {item.linkedQuotes?.length ? (
-                              <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${item.linkedQuotes.length >= 1 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"}`}>
-                                {item.linkedQuotes.length} {item.linkedQuotes.length === 1 ? "Quote" : "Quotes"}
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">
-                                No Canvass
-                              </span>
-                            )}
 
                             {/* Other Documents */}
                             {item.otherDocuments?.length ? (
