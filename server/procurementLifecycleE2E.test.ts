@@ -287,9 +287,6 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
 
       expect(verified.procurementReviewedById).toBe(officer.id);
       expect(fake.updates).toContainEqual(
-        expect.objectContaining({ status: "submitted" })
-      );
-      expect(fake.updates).toContainEqual(
         expect.objectContaining({ procurementReviewedById: officer.id })
       );
       expect(fake.auditLogs).toContainEqual(
@@ -298,14 +295,12 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
           details: expect.objectContaining({
             categorySegregationVerified: true,
             section511Compliant: true,
-            preCanvassId: 601,
-            validPreCanvassQuotesCount: 3,
           }),
         })
       );
     });
 
-    it("blocks PR verification when Pre-Canvass has not been initialized", async () => {
+    it("verifies PR package without requiring supplier quoting at PO verification", async () => {
       const pr = {
         id: 501,
         prNumber: "PR-2026-00085",
@@ -313,45 +308,15 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
         procurementReviewedById: null,
       };
 
-      const fake = fakeDb([[pr], []]);
+      const fake = fakeDb([[pr]]);
 
-      await expect(
-        verifyPurchaseRequestPackage(501, officer, {
-          db: fake.db as never,
-          recordAudit: fake.recordAudit,
-          categorySegregationVerified: true,
-        })
-      ).rejects.toThrow("Pre-Canvass & 1 Quotes must be performed before proceeding to the next step.");
-      expect(fake.updates).toHaveLength(0);
-    });
-
-    it("blocks PR verification when Pre-Canvass has fewer than 1 valid supplier quotation", async () => {
-      const pr = {
-        id: 501,
-        prNumber: "PR-2026-00085",
-        status: "procurement_review",
-        procurementReviewedById: null,
-      };
-      const preCanvass = {
-        id: 601,
-        preCanvassNumber: "PC-2026-0000601",
-        purchaseRequestId: 501,
-        status: "draft",
-      };
-      const insufficientQuotes = [
-        { id: 3, preCanvassId: 601, supplierId: 12, totalPrice: "0.00", deliveryDays: 10, isCompliant: 1 }, // invalid price
-      ];
-
-      const fake = fakeDb([[pr], [preCanvass], insufficientQuotes]);
-
-      await expect(
-        verifyPurchaseRequestPackage(501, officer, {
-          db: fake.db as never,
-          recordAudit: fake.recordAudit,
-          categorySegregationVerified: true,
-        })
-      ).rejects.toThrow("At least 1 valid supplier quotations are required (0/1 recorded).");
-      expect(fake.updates).toHaveLength(0);
+      const result = await verifyPurchaseRequestPackage(501, officer, {
+        db: fake.db as never,
+        recordAudit: fake.recordAudit,
+        categorySegregationVerified: true,
+      });
+      expect(result.procurementReviewedById).toBe(officer.id);
+      expect(fake.updates).toHaveLength(1);
     });
 
     it("returns non-compliant (mixed category) PR back to End-User with remarks", async () => {

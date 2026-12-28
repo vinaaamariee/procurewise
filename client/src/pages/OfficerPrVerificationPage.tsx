@@ -6,13 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { trpc } from "@/lib/trpc";
-import { IntegratedPreCanvassModal } from "@/components/IntegratedPreCanvassModal";
 import {
-  countValidPreCanvassQuotes,
   detectMixedCategories,
-  hasValidSupplierQuotationCount,
-  MAX_PRE_CANVASS_QUOTES,
-  MIN_PRE_CANVASS_QUOTES,
   normalizeProcurementRole,
   SECTION_5_1_1_CATEGORIES,
 } from "../../../shared/procurementRules";
@@ -117,7 +112,6 @@ export function OfficerPrVerificationPage() {
 
   // Review & Verification Modal (track PR ID so the modal reflects live refetches after quoting)
   const [selectedVerificationPrId, setSelectedVerificationPrId] = useState<number | null>(null);
-  const [canvassModalPr, setCanvassModalPr] = useState<{ id: number; prNumber: string; purpose: string; totalEstimate: string; officeId?: number; status: string } | null>(null);
   const [categorySegregationConfirmed, setCategorySegregationConfirmed] = useState(false);
 
   // Document Preview Modal
@@ -180,19 +174,6 @@ export function OfficerPrVerificationPage() {
         ? null
         : allRecords.find((item) => item.purchaseRequest.id === selectedVerificationPrId) ?? null,
     [allRecords, selectedVerificationPrId]
-  );
-
-  const validPreCanvassQuoteCount = useMemo(() => {
-    if (!selectedVerificationItem?.linkedPreCanvass) return 0;
-    return countValidPreCanvassQuotes(
-      selectedVerificationItem.linkedQuotes ?? [],
-      selectedVerificationItem.linkedPreCanvass.id
-    );
-  }, [selectedVerificationItem]);
-
-  const isPreCanvassComplete = Boolean(
-    selectedVerificationItem?.linkedPreCanvass &&
-      hasValidSupplierQuotationCount(validPreCanvassQuoteCount)
   );
 
   // Summary Metrics
@@ -279,12 +260,6 @@ export function OfficerPrVerificationPage() {
 
   const handleProceedVerification = () => {
     if (!selectedVerificationItem) return;
-    if (!isPreCanvassComplete) {
-      toast.error(
-        `Pre-Canvass & ${MIN_PRE_CANVASS_QUOTES} Quotes must be performed before proceeding. Please record at least ${MIN_PRE_CANVASS_QUOTES} valid supplier quotations (${validPreCanvassQuoteCount}/${MIN_PRE_CANVASS_QUOTES} recorded).`
-      );
-      return;
-    }
     if (!categorySegregationConfirmed) {
       toast.error("You must confirm Section 5.1.1 category segregation before proceeding.");
       return;
@@ -807,9 +782,6 @@ export function OfficerPrVerificationPage() {
                     <Badge variant="outline" className="text-[10px] border-slate-300 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
                       {(selectedVerificationItem.allDocuments?.length ?? 0)} attached file(s)
                     </Badge>
-                    <Badge variant="outline" className={`text-[10px] ${isPreCanvassComplete ? "border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300" : "border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300"}`}>
-                      {!isPreCanvassComplete ? `${validPreCanvassQuoteCount}/${MIN_PRE_CANVASS_QUOTES} quotes (min ${MIN_PRE_CANVASS_QUOTES} required)` : `${validPreCanvassQuoteCount}/${MAX_PRE_CANVASS_QUOTES} quotes recorded`}
-                    </Badge>
                   </div>
                 </div>
 
@@ -1019,32 +991,30 @@ export function OfficerPrVerificationPage() {
                     </div>
                   </div>
 
-                  {/* Card 3: Pre-Canvass Attachment & Preliminary Quotes */}
+                  {/* Card 3: Pre-Canvass Attachment */}
                   <div className={`rounded-lg border p-3.5 flex flex-col justify-between ${
-                    isPreCanvassComplete
+                    selectedVerificationItem.preCanvassDoc
                       ? "border-emerald-200 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/20"
-                      : "border-amber-300 bg-amber-50/40 dark:border-amber-800/70 dark:bg-amber-950/20"
+                      : "border-slate-200 bg-slate-50/50 dark:border-slate-800 dark:bg-slate-900/40"
                   }`}>
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-2">
                         <span className="font-bold text-xs flex items-center gap-1.5 text-slate-900 dark:text-white">
-                          <FileText className={`h-4 w-4 ${isPreCanvassComplete ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}`} />
-                          Pre-Canvass &amp; 3 Quotes
+                          <FileText className={`h-4 w-4 ${selectedVerificationItem.preCanvassDoc ? "text-emerald-600 dark:text-emerald-400" : "text-slate-500"}`} />
+                          Pre-Canvass Form
                         </span>
-                        {isPreCanvassComplete ? (
+                        {selectedVerificationItem.preCanvassDoc ? (
                           <Badge variant="outline" className="border-emerald-300 bg-emerald-100 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-[10px]">
-                            {selectedVerificationItem.preCanvassDoc
-                              ? `AOQ · ${validPreCanvassQuoteCount} Quotes`
-                              : `${validPreCanvassQuoteCount} Quotes`}
+                            Attached
                           </Badge>
                         ) : (
-                          <Badge variant="outline" className="border-amber-300 bg-amber-100 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-300 text-[10px]">
-                            Required · {validPreCanvassQuoteCount}/{MIN_PRE_CANVASS_QUOTES} Quotes
+                          <Badge variant="outline" className="border-slate-300 bg-slate-100 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 text-[10px]">
+                            Not Attached
                           </Badge>
                         )}
                       </div>
                       <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed mb-3">
-                        Mandatory preliminary supplier price canvass establishing market quotation benchmarks.
+                        End-User preliminary price canvass worksheet attached to the PR package.
                       </p>
 
                       {selectedVerificationItem.preCanvassDoc ? (
@@ -1059,56 +1029,6 @@ export function OfficerPrVerificationPage() {
                           </div>
                         </div>
                       ) : null}
-
-                      {selectedVerificationItem.linkedPreCanvass ? (
-                        <div className="rounded-md border border-slate-200/80 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900 text-[11px] space-y-1">
-                          <div className="flex justify-between items-center text-[10px]">
-                            <span className="font-mono text-indigo-700 dark:text-indigo-400 font-semibold">{selectedVerificationItem.linkedPreCanvass.preCanvassNumber}</span>
-                            <span className="text-slate-500">Status: {selectedVerificationItem.linkedPreCanvass.status.replaceAll("_", " ")}</span>
-                          </div>
-                          <div className="flex justify-between items-center text-[10px] text-slate-600 dark:text-slate-300 pt-1">
-                            <span>ABC Ceiling: <strong>{formatMoney(selectedVerificationItem.linkedPreCanvass.approvedBudget)}</strong></span>
-                            <span>{selectedVerificationItem.linkedPreCanvass.deliveryPeriodDays || 30} days delivery</span>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="rounded-md border border-amber-300/80 bg-amber-100/50 p-2.5 text-[11px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200 space-y-1">
-                          <p className="font-semibold flex items-center gap-1">
-                            <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
-                            No Pre-Canvass Record
-                          </p>
-                          <p className="text-[10px] text-amber-800 dark:text-amber-300">
-                            End-User has not registered the 3-supplier canvass package yet.
-                          </p>
-                        </div>
-                      )}
-
-                      {!isPreCanvassComplete && (
-                        <div className="mt-2 rounded-md border border-amber-300/80 bg-amber-100/60 px-2.5 py-2 text-[10px] text-amber-900 dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-200">
-                          <span className="font-semibold">Required to proceed:</span> Perform Pre-Canvass and record at least {MIN_PRE_CANVASS_QUOTES} valid supplier quotations ({validPreCanvassQuoteCount}/{MIN_PRE_CANVASS_QUOTES} recorded) before advancing to the next step.
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="mt-2.5 pt-2 border-t border-slate-200/60 dark:border-slate-800">
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() =>
-                          setCanvassModalPr({
-                            id: selectedVerificationItem.purchaseRequest.id,
-                            prNumber: selectedVerificationItem.purchaseRequest.prNumber,
-                            purpose: selectedVerificationItem.purchaseRequest.purpose,
-                            totalEstimate: selectedVerificationItem.purchaseRequest.totalEstimate,
-                            officeId: selectedVerificationItem.purchaseRequest.officeId,
-                            status: selectedVerificationItem.purchaseRequest.status,
-                          })
-                        }
-                        className="h-8 w-full rounded-[4px] bg-[#881337] text-white hover:bg-[#70102b] text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm mb-2"
-                      >
-                        <FileSearch className="h-3.5 w-3.5" />
-                        <span>Record / Manage Supplier Quotes ({validPreCanvassQuoteCount}/{MAX_PRE_CANVASS_QUOTES} · min {MIN_PRE_CANVASS_QUOTES})</span>
-                      </Button>
                     </div>
 
                     <div className="pt-1 flex items-center justify-between gap-2">
@@ -1351,41 +1271,6 @@ export function OfficerPrVerificationPage() {
                 </div>
               )}
 
-              {/* Mandatory Pre-Canvass Gate Notice */}
-              {!isPreCanvassComplete && !selectedVerificationItem.isVerified && (
-                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3.5 dark:border-amber-800 dark:bg-amber-950/30">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-start gap-2.5">
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                      <div className="text-xs text-amber-900 dark:text-amber-200">
-                        <div className="font-bold">Pre-Canvass &amp; {MIN_PRE_CANVASS_QUOTES} Quotes Required Before Proceeding</div>
-                        <div className="mt-0.5">
-                          You must complete the <span className="font-semibold">Pre-Canvass &amp; {MIN_PRE_CANVASS_QUOTES} Quotes</span> section with at least {MIN_PRE_CANVASS_QUOTES} valid supplier quotations ({validPreCanvassQuoteCount}/{MIN_PRE_CANVASS_QUOTES} recorded) before <span className="font-semibold">Verify &amp; Proceed to Next Step</span> can be executed.
-                        </div>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() =>
-                        setCanvassModalPr({
-                          id: selectedVerificationItem.purchaseRequest.id,
-                          prNumber: selectedVerificationItem.purchaseRequest.prNumber,
-                          purpose: selectedVerificationItem.purchaseRequest.purpose,
-                          totalEstimate: selectedVerificationItem.purchaseRequest.totalEstimate,
-                          officeId: selectedVerificationItem.purchaseRequest.officeId,
-                          status: selectedVerificationItem.purchaseRequest.status,
-                        })
-                      }
-                      className="h-8 shrink-0 rounded-[4px] bg-[#881337] text-white hover:bg-[#70102b] text-xs font-semibold gap-1.5"
-                    >
-                      <FileSearch className="h-3.5 w-3.5" />
-                      <span>Record Quotes ({validPreCanvassQuoteCount}/{MIN_PRE_CANVASS_QUOTES})</span>
-                    </Button>
-                  </div>
-                </div>
-              )}
-
               {/* Category Segregation Checklist Toggle */}
               <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-slate-800/40">
                 <div className="text-xs font-semibold text-slate-800 dark:text-slate-200 mb-2">
@@ -1429,12 +1314,10 @@ export function OfficerPrVerificationPage() {
                 <Button
                   type="button"
                   size="sm"
-                  disabled={!categorySegregationConfirmed || !isPreCanvassComplete || verifyMutation.isPending}
+                  disabled={!categorySegregationConfirmed || verifyMutation.isPending}
                   onClick={handleProceedVerification}
                   title={
-                    !isPreCanvassComplete
-                      ? `Complete Pre-Canvass & ${MIN_PRE_CANVASS_QUOTES} Quotes (${validPreCanvassQuoteCount}/${MIN_PRE_CANVASS_QUOTES} recorded) before proceeding.`
-                      : !categorySegregationConfirmed
+                    !categorySegregationConfirmed
                       ? "Confirm Section 5.1.1 category segregation before proceeding."
                       : undefined
                   }
@@ -1651,25 +1534,6 @@ export function OfficerPrVerificationPage() {
             </DialogFooter>
           </DialogContent>
         </Dialog>
-      )}
-      {/* Integrated Pre-Canvass / Supplier Quoting Modal */}
-      {canvassModalPr && (
-        <IntegratedPreCanvassModal
-          open={Boolean(canvassModalPr)}
-          mode="officer_review"
-          onOpenChange={(open) => {
-            if (!open) {
-              setCanvassModalPr(null);
-              void utils.procurement.officer.prVerification.list.invalidate();
-              void utils.procurement.dashboard.invalidate();
-            }
-          }}
-          purchaseRequest={canvassModalPr}
-          onCompleted={() => {
-            void utils.procurement.officer.prVerification.list.invalidate();
-            void utils.procurement.dashboard.invalidate();
-          }}
-        />
       )}
     </div>
   );
