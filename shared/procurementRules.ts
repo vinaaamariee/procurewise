@@ -9,7 +9,6 @@ export const PROCUREMENT_ROLES = [
   "bac_secretariat",
   "bac",
   "hope",
-  "budget_officer",
   "supplier_contractor",
   "admin",
 ] as const;
@@ -63,7 +62,6 @@ export const OFFICIAL_ROLE_LABELS: Record<ProcurementRole, string> = {
   bac_secretariat: "BAC Secretariat",
   bac: "Bids and Awards Committee",
   hope: "HoPE",
-  budget_officer: "Budget Officer",
   supplier_contractor: "Supplier/Contractor",
   admin: "System Administrator",
 };
@@ -91,7 +89,7 @@ export function normalizeProcurementRole(role: PersistedUserRole): ProcurementRo
 
 export function getNextPrStatus(currentStatus: PrStatus, role: PersistedUserRole): PrStatus | null {
   const norm = normalizeProcurementRole(role);
-  const isDecisionRole = roleCanAct(norm, ["administrative_approver", "bac", "bac_secretariat", "hope", "budget_officer"]) || ["administrative_approver", "bac", "bac_secretariat", "hope", "budget_officer"].includes(role as string);
+  const isDecisionRole = roleCanAct(norm, ["administrative_approver", "bac", "bac_secretariat", "hope"]) || ["administrative_approver", "bac", "bac_secretariat", "hope"].includes(role as string);
   if (currentStatus === "draft" && (roleCanAct(norm, ["end_user"]) || role === "end_user")) return "procurement_review";
   if (currentStatus === "procurement_review" && roleCanAct(norm, ["procurement_officer"])) return "approval_review";
   if (currentStatus === "approval_review" && isDecisionRole) return "approved";

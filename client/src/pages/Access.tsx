@@ -438,7 +438,6 @@ export default function Access() {
                   { role: "Staff", email: "staff.demo@bsc.edu.ph" },
                   { role: "BAC", email: "bac.demo@bsc.edu.ph" },
                   { role: "HoPE", email: "hope.demo@bsc.edu.ph" },
-                  { role: "Budget", email: "budget.demo@bsc.edu.ph" },
                 ].map((d) => (
                   <button
                     key={d.email}

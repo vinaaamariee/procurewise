@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { OFFICIAL_ROLE_LABELS, normalizeProcurementRole } from "../../../shared/procurementRules";
 
-const roleLabels = { end_user: OFFICIAL_ROLE_LABELS.end_user, procurement_officer: "Procurement Office (legacy)", procurement_officer_i: OFFICIAL_ROLE_LABELS.procurement_officer_i, procurement_officer_ii: OFFICIAL_ROLE_LABELS.procurement_officer_ii, procurement_staff: OFFICIAL_ROLE_LABELS.procurement_staff, supply_officer: OFFICIAL_ROLE_LABELS.supply_officer, administrative_approver: OFFICIAL_ROLE_LABELS.administrative_approver, bac_secretariat: OFFICIAL_ROLE_LABELS.bac_secretariat, bac: OFFICIAL_ROLE_LABELS.bac, hope: OFFICIAL_ROLE_LABELS.hope, budget_officer: OFFICIAL_ROLE_LABELS.budget_officer, supplier_contractor: OFFICIAL_ROLE_LABELS.supplier_contractor, admin: OFFICIAL_ROLE_LABELS.admin } as const;
+const roleLabels = { end_user: OFFICIAL_ROLE_LABELS.end_user, procurement_officer: "Procurement Office (legacy)", procurement_officer_i: OFFICIAL_ROLE_LABELS.procurement_officer_i, procurement_officer_ii: OFFICIAL_ROLE_LABELS.procurement_officer_ii, procurement_staff: OFFICIAL_ROLE_LABELS.procurement_staff, supply_officer: OFFICIAL_ROLE_LABELS.supply_officer, administrative_approver: OFFICIAL_ROLE_LABELS.administrative_approver, bac_secretariat: OFFICIAL_ROLE_LABELS.bac_secretariat, bac: OFFICIAL_ROLE_LABELS.bac, hope: OFFICIAL_ROLE_LABELS.hope, supplier_contractor: OFFICIAL_ROLE_LABELS.supplier_contractor, admin: OFFICIAL_ROLE_LABELS.admin } as const;
 
 export default function SetupPage() {
   const { user, loading: authLoading } = useAuth();

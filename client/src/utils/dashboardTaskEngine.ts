@@ -5,7 +5,6 @@ export type DashboardRoleKey =
   | "procurement_officer_i"
   | "bac"
   | "bac_secretariat"
-  | "budget_officer"
   | "hope"
   | "admin"
   | string;
@@ -207,8 +206,6 @@ export function formatRoleDisplayName(userRole: DashboardRoleKey): string {
     case "bac_secretariat":
     case "administrative_approver":
       return "BAC Secretariat / Committee Member";
-    case "budget_officer":
-      return "Budget Officer & College Accountant";
     case "hope":
       return "College President (HoPE)";
     case "admin":
@@ -493,30 +490,7 @@ export function resolvePrimaryTask(
     };
   }
 
-  // 6. BUDGET OFFICER & COLLEGE ACCOUNTANT
-  if (role === "budget_officer") {
-    const target = awardedPendingPoList[0] || poReleasedList[0];
-    return {
-      roleLabel,
-      urgencyLabel: "Needs Your Attention Today · Step 5.12",
-      stepNumber: "Step 5.12",
-      title: target
-        ? `Certify Funds Availability (ORS/BURS) for Request #${target.prNumber}`
-        : "Certify Funds Availability on Pending Purchase Orders (Step 5.12)",
-      explanation:
-        "Verify budget allotment balance and record the ORS/BURS obligation number on the Purchase Order (Annex H) before forwarding to the College President.",
-      primaryCtaLabel: "Certify Funds Availability Now →",
-      primaryCtaUrl: "/purchase-orders",
-      primaryCtaIcon: "check",
-      secondaryCtaLabel: "Preview Attached Form Copy",
-      secondaryCtaUrl: "/budgets",
-      secondaryCtaIcon: "eye",
-      pendingTaskCount: awardedPendingPoList.length,
-      targetRequestId: target?.id,
-    };
-  }
-
-  // 7. COLLEGE PRESIDENT (HoPE) & SYSTEM ADMIN FALLBACK
+  // 6. COLLEGE PRESIDENT (HoPE) & SYSTEM ADMIN FALLBACK
   const hopeTarget = awardedPendingPoList[0] || pendingBacList[0] || requestsList[0];
   return {
     roleLabel,

@@ -4372,7 +4372,7 @@ export async function createPurchaseOrder(
     details: { poNumber, totalAmount },
   });
 
-  await notifyRoleGroup(["budget_officer", "hope", "admin"], {
+  await notifyRoleGroup(["administrative_approver", "hope", "admin"], {
     kind: "action_required",
     title: `Purchase Order Prepared (${poNumber})`,
     body: `Procurement Staff prepared official Purchase Order ${poNumber}. Awaiting Contract Signing: Budget Officer certification and HoPE signature.`,
@@ -4408,8 +4408,8 @@ export async function signPurchaseOrderContract(
 
   if (input.signatoryRole === "budget_officer") {
     const actorRole = normalizeProcurementRole(user.role);
-    if (!roleCanAct(actorRole, ["administrative_approver", "admin"]) && user.role !== "budget_officer") {
-      throw new Error("Access restricted to Budget Officer or authorized administrative approver.");
+    if (!roleCanAct(actorRole, ["administrative_approver", "admin"])) {
+      throw new Error("Access restricted to authorized administrative approver or Admin.");
     }
     updates.orsBursNumber = input.orsBursNumber?.trim() || po.orsBursNumber || `2026-01-${Date.now().toString().slice(-4)}`;
     updates.fundsAvailable = input.fundsAvailable ? input.fundsAvailable.toFixed(2) : po.fundsAvailable || po.totalAmount;
@@ -5160,7 +5160,7 @@ export async function listAuditTrails(
   const filtered = allAudits.filter((audit) => {
     if (actorRole === "admin") {
       // Full access
-    } else if (roleCanAct(actorRole, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "administrative_approver", "bac_secretariat", "bac", "hope", "budget_officer"])) {
+    } else if (roleCanAct(actorRole, ["procurement_officer", "procurement_officer_i", "procurement_officer_ii", "procurement_staff", "administrative_approver", "bac_secretariat", "bac", "hope"])) {
       if (!OPERATIONAL_AUDIT_ENTITY_TYPES.has(audit.entityType)) {
         return false;
       }

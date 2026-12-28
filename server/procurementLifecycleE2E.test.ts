@@ -91,12 +91,12 @@ const hope: User = {
 
 const budgetOfficer: User = {
   id: 106,
-  openId: "budget-demo",
-  name: "Budget Officer Demo",
-  email: "budget.demo@bsc.edu.ph",
+  openId: "approver-demo",
+  name: "Administrative Approver Demo",
+  email: "approver.demo@bsc.edu.ph",
   loginMethod: "demo",
-  role: "budget_officer",
-  officeName: "Budget and Finance Office",
+  role: "administrative_approver",
+  officeName: "Administrative & Finance Office",
   createdAt: new Date(),
   updatedAt: new Date(),
   lastSignedIn: new Date(),
@@ -512,11 +512,11 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
   // --------------------------------------------------------------------------
   // STAGE 6: Budget Officer Allotment & Funds Certification
   // --------------------------------------------------------------------------
-  describe("Stage 6: Budget Officer (budget.demo@bsc.edu.ph)", () => {
-    it("verifies budget availability and keeps the budget officer role distinct", () => {
+  describe("Stage 6: Administrative Approver / Funds Certification", () => {
+    it("verifies funds certification role capability", () => {
       const normalized = normalizeProcurementRole(budgetOfficer.role);
-      expect(normalized).toBe("budget_officer");
-      expect(roleCanAct(normalized, ["budget_officer", "administrative_approver", "admin"])).toBe(true);
+      expect(normalized).toBe("administrative_approver");
+      expect(roleCanAct(normalized, ["administrative_approver", "admin"])).toBe(true);
     });
   });
 

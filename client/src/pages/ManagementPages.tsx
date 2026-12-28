@@ -641,8 +641,6 @@ export function PurchaseOrderPage() {
     role === "procurement_officer" ||
     role === "admin";
   const canBudget =
-    user?.role === "budget_officer" ||
-    role === "budget_officer" ||
     role === "administrative_approver" ||
     role === "admin";
   const canHope =
