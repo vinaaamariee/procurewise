@@ -1043,7 +1043,7 @@ export function BacAbstractOfQuotationsPage() {
                       const hasAb = (dashboard.data?.quotationAbstracts ?? []).some((a) => a.rfqId === r.id);
                       return (
                         <SelectItem key={r.id} value={String(r.id)} className="text-xs">
-                          {r.rfqNumber} (PR #{r.purchaseRequestId}) — {quotes}/3 Quotes {hasAb ? "• AOQ Ready" : ""}
+                          {r.rfqNumber} (PR #{r.purchaseRequestId}) — {quotes} {quotes === 1 ? "Quote" : "Quotes"} {hasAb ? "• AOQ Ready" : ""}
                         </SelectItem>
                       );
                     })}

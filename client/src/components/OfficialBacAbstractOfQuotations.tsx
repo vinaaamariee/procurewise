@@ -224,12 +224,12 @@ export function OfficialBacAbstractOfQuotations({
                   <Badge
                     variant="outline"
                     className={
-                      quotes.length >= 3
+                      quotes.length >= 1
                         ? "border-emerald-300 bg-emerald-50 text-emerald-800 text-[10px]"
                         : "text-[10px]"
                     }
                   >
-                    {quotes.length < 3 ? `${quotes.length}/3 Quotes (Min 3)` : `${quotes.length}/10 Quotes Canvassed`}
+                    {quotes.length < 1 ? `${quotes.length}/1 Quote (Min 1)` : `${quotes.length}/10 Quotes Canvassed`}
                   </Badge>
                 )}
               </div>
@@ -372,7 +372,7 @@ export function OfficialBacAbstractOfQuotations({
 
             {quotes.length === 0 ? (
               <div className="p-8 text-center text-xs text-stone-500 border border-dashed rounded-lg mt-3">
-                No supplier quotations recorded yet for this RFQ. At least three (3) quotations are required under RA 12009.
+                No supplier quotations recorded yet for this RFQ. At least one (1) quotation is required under RA 12009.
               </div>
             ) : (
               <div className="overflow-x-auto mt-3 border border-[#e5e0d8] dark:border-[#2d3a4b] rounded-lg">

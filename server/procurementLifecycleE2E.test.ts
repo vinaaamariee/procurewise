@@ -195,7 +195,7 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
       expect(fake.updates).toContainEqual(expect.objectContaining({ status: "procurement_review" }));
     });
 
-    it("blocks package forwarding when pre-canvass has fewer than 3 supplier quotes", async () => {
+    it("blocks package forwarding when pre-canvass has fewer than 1 supplier quote", async () => {
       const pr = {
         id: 501,
         prNumber: "PR-2026-00085",
@@ -207,10 +207,7 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
       };
 
       const preCanvass = { id: 601, purchaseRequestId: 501, status: "draft" };
-      const insufficientQuotes = [
-        { id: 1, preCanvassId: 601, supplierId: 10, totalPrice: "83500.00", deliveryDays: 7, isCompliant: 1 },
-        { id: 2, preCanvassId: 601, supplierId: 11, totalPrice: "84200.00", deliveryDays: 5, isCompliant: 1 },
-      ];
+      const insufficientQuotes: Array<{ id: number; preCanvassId: number; supplierId: number; totalPrice: string; deliveryDays: number; isCompliant: number }> = [];
 
       const fake = fakeDb([[pr], [preCanvass], insufficientQuotes]);
 
@@ -220,7 +217,7 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
           endUser,
           { db: fake.db as never, recordAudit: fake.recordAudit, notifyRoleGroup: async () => undefined }
         )
-      ).rejects.toThrow("Submit a complete three-supplier Pre-Canvass before forwarding the procurement package.");
+      ).rejects.toThrow("Submit a complete Pre-Canvass before forwarding the procurement package.");
     });
   });
 
@@ -324,11 +321,11 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
           recordAudit: fake.recordAudit,
           categorySegregationVerified: true,
         })
-      ).rejects.toThrow("Pre-Canvass & 3 Quotes must be performed before proceeding to the next step.");
+      ).rejects.toThrow("Pre-Canvass & 1 Quotes must be performed before proceeding to the next step.");
       expect(fake.updates).toHaveLength(0);
     });
 
-    it("blocks PR verification when Pre-Canvass has fewer than 3 valid supplier quotations", async () => {
+    it("blocks PR verification when Pre-Canvass has fewer than 1 valid supplier quotation", async () => {
       const pr = {
         id: 501,
         prNumber: "PR-2026-00085",
@@ -342,8 +339,6 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
         status: "draft",
       };
       const insufficientQuotes = [
-        { id: 1, preCanvassId: 601, supplierId: 10, totalPrice: "83500.00", deliveryDays: 7, isCompliant: 1 },
-        { id: 2, preCanvassId: 601, supplierId: 11, totalPrice: "84200.00", deliveryDays: 5, isCompliant: 1 },
         { id: 3, preCanvassId: 601, supplierId: 12, totalPrice: "0.00", deliveryDays: 10, isCompliant: 1 }, // invalid price
       ];
 
@@ -355,7 +350,7 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
           recordAudit: fake.recordAudit,
           categorySegregationVerified: true,
         })
-      ).rejects.toThrow("At least 3 valid supplier quotations are required (2/3 recorded).");
+      ).rejects.toThrow("At least 1 valid supplier quotations are required (0/1 recorded).");
       expect(fake.updates).toHaveLength(0);
     });
 
@@ -453,11 +448,11 @@ describe("Automated End-to-End Procurement Lifecycle & Workflow Audit", () => {
   // STAGE 4: BAC Secretariat & Member Annex F AOQ & LCRB Recommendation
   // --------------------------------------------------------------------------
   describe("Stage 4: BAC Secretariat & Members (bac.demo@bsc.edu.ph)", () => {
-    it("verifies minimum 3-quote requirement on Abstract of Canvass (AOQ)", () => {
-      const quotes2 = [{ id: 1 }, { id: 2 }];
-      const quotes3 = [{ id: 1 }, { id: 2 }, { id: 3 }];
-      expect(hasRequiredSupplierQuotations(quotes2.length)).toBe(false);
-      expect(hasRequiredSupplierQuotations(quotes3.length)).toBe(true);
+    it("verifies minimum 1-quote requirement on Abstract of Canvass (AOQ)", () => {
+      const quotes0: Array<{ id: number }> = [];
+      const quotes1 = [{ id: 1 }];
+      expect(hasRequiredSupplierQuotations(quotes0.length)).toBe(false);
+      expect(hasRequiredSupplierQuotations(quotes1.length)).toBe(true);
     });
 
     it("records BAC resolution recommending Lowest Calculated & Responsive Bidder (LCRB)", async () => {

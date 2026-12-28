@@ -89,7 +89,7 @@ export function IntegratedPreCanvassModal({
   // Mutations
   const createPreCanvassMutation = trpc.procurement.preCanvasses.create.useMutation({
     onSuccess: (created) => {
-      toast.success("Pre-Canvass package initialized. You can now record supplier quotes (min 3, max 10).");
+      toast.success("Pre-Canvass package initialized. You can now record supplier quotes (min 1, max 10).");
       void utils.procurement.dashboard.invalidate();
       void utils.procurement.officer.prVerification.list.invalidate();
     },
@@ -244,7 +244,7 @@ export function IntegratedPreCanvassModal({
     : undefined;
   const hasPreliminaryAoq = Boolean(preliminaryAoqDocument);
   const canForward = isReadyToForward && hasPreliminaryAoq;
-  const modalProgress = !existingPreCanvass ? 15 : quotesCount === 0 ? 35 : quotesCount === 1 ? 50 : quotesCount === 2 ? 65 : hasPreliminaryAoq ? 100 : 85;
+  const modalProgress = !existingPreCanvass ? 15 : quotesCount === 0 ? 35 : hasPreliminaryAoq ? 100 : 85;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -260,12 +260,12 @@ export function IntegratedPreCanvassModal({
                   Complete Supplier Canvass: {purchaseRequest.prNumber}
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground mt-0.5">
-                  Follow government procurement guidelines: enter at least 3 supplier quotations (minimum 3, maximum 10) before forwarding to Procurement.
+                  Follow government procurement guidelines: enter at least 1 supplier quotation (minimum 1, maximum 10) before forwarding to Procurement.
                 </DialogDescription>
               </div>
             </div>
-            <StatusBadge tone={quotesCount >= 3 ? "approved" : "pending"}>
-              {quotesCount < 3 ? `${quotesCount}/3 Quotes (Min 3)` : `${quotesCount}/10 Quotes (${quotesCount >= 10 ? "Max" : "Min Met"})`}
+            <StatusBadge tone={quotesCount >= 1 ? "approved" : "pending"}>
+              {quotesCount < 1 ? `${quotesCount}/1 Quote (Min 1)` : `${quotesCount}/10 Quotes (${quotesCount >= 10 ? "Max" : "Min Met"})`}
             </StatusBadge>
           </div>
         </DialogHeader>
@@ -293,11 +293,11 @@ export function IntegratedPreCanvassModal({
             <span>1. Canvass Terms</span>
           </div>
           <ChevronRight className="shrink-0 h-4 w-4 text-muted-foreground" />
-          <div className={`shrink-0 flex items-center gap-1.5 ${quotesCount >= 3 ? "text-[#27633b] font-semibold" : existingPreCanvass ? "text-[#7b1e1e] font-bold" : "text-muted-foreground"}`}>
+          <div className={`shrink-0 flex items-center gap-1.5 ${quotesCount >= 1 ? "text-[#27633b] font-semibold" : existingPreCanvass ? "text-[#7b1e1e] font-bold" : "text-muted-foreground"}`}>
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#f5f3ee] dark:bg-[#232c35]">
-              {quotesCount >= 3 ? "✓" : "2"}
+              {quotesCount >= 1 ? "✓" : "2"}
             </span>
-            <span>2. Supplier Quotes ({quotesCount}/10 · Min 3)</span>
+            <span>2. Supplier Quotes ({quotesCount}/10 · Min 1)</span>
           </div>
           <ChevronRight className="shrink-0 h-4 w-4 text-muted-foreground" />
           <div className={`shrink-0 flex items-center gap-1.5 ${canForward ? "text-[#27633b] font-bold" : isReadyToForward ? "text-[#27633b] font-semibold" : "text-muted-foreground"}`}>
@@ -313,7 +313,7 @@ export function IntegratedPreCanvassModal({
           <div className="flex items-center justify-between text-[11px] text-muted-foreground">
             <span>Quotes and attachment progress</span>
             <span className="font-semibold text-foreground">
-              {canForward ? "Ready to submit" : isReadyToForward ? (hasPreliminaryAoq ? "Attachment verified" : preliminaryAoqFile ? "Uploading attachment..." : "Attachment required") : `${quotesCount}/3 quotes recorded (minimum 3 required, max 10)`}
+              {canForward ? "Ready to submit" : isReadyToForward ? (hasPreliminaryAoq ? "Attachment verified" : preliminaryAoqFile ? "Uploading attachment..." : "Attachment required") : `${quotesCount}/1 quote recorded (minimum 1 required, max 10)`}
             </span>
           </div>
           <Progress value={modalProgress} className="h-1.5" />
@@ -380,24 +380,24 @@ export function IntegratedPreCanvassModal({
             </div>
           </div>
         ) : (
-          /* Step 2: Record Supplier Quotes (Min 3, Max 10) */
+          /* Step 2: Record Supplier Quotes (Min 1, Max 10) */
           <div className="mt-4 space-y-5">
             {/* List of current recorded quotes */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-foreground">
-                  Recorded Supplier Quotes ({quotesCount}/10 · Min 3 required):
+                  Recorded Supplier Quotes ({quotesCount}/10 · Min 1 required):
                 </span>
-                {quotesCount >= 3 && (
+                {quotesCount >= 1 && (
                   <span className="text-[11px] font-semibold text-[#27633b] flex items-center gap-1">
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Minimum 3 quotes satisfied ({quotesCount} recorded)
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Minimum 1 quote satisfied ({quotesCount} recorded)
                   </span>
                 )}
               </div>
 
               {quotesCount === 0 ? (
                 <div className="rounded-[4px] border border-dashed border-border p-4 text-center text-xs text-muted-foreground">
-                  No quotes recorded yet. Use the form below to enter quotes from accredited suppliers (minimum 3, maximum 10).
+                  No quotes recorded yet. Use the form below to enter quotes from accredited suppliers (minimum 1, maximum 10).
                 </div>
               ) : (
                 <div className="grid gap-2">
@@ -462,8 +462,8 @@ export function IntegratedPreCanvassModal({
                     <span>Add Supplier Quote #{quotesCount + 1} (Max 10)</span>
                   </div>
                   <span className="text-[11px] font-normal text-muted-foreground">
-                    {quotesCount < 3
-                      ? `${3 - quotesCount} more required to reach minimum of 3`
+                    {quotesCount < 1
+                      ? "1 quote required to reach minimum"
                       : `${10 - quotesCount} remaining quote slot(s) available`}
                   </span>
                 </div>
@@ -596,7 +596,7 @@ export function IntegratedPreCanvassModal({
                         ? `Pre-Canvass complete (${quotesCount} valid quotes recorded)`
                         : canForward
                         ? "Pre-Canvass complete & ready to forward"
-                        : `Minimum 3 supplier quotes satisfied (${quotesCount} recorded)`}
+                        : `Minimum 1 supplier quote satisfied (${quotesCount} recorded)`}
                     </p>
                     <p className="mt-1 leading-5 text-[#2e5d3c] dark:text-[#c4ecd2]">
                       {isOfficerReviewMode
@@ -625,7 +625,7 @@ export function IntegratedPreCanvassModal({
                   <p className="mt-1 text-[11px] leading-4 text-muted-foreground">
                     {hasPreliminaryAoq
                       ? "An attachment is uploaded. Choose a replacement only if needed. Excel or PDF, maximum size: 10 MB."
-                      : `Upload the Excel or PDF worksheet that documents your ${quotesCount} supplier quotes (minimum 3, maximum 10). Maximum size: 10 MB.`}
+                      : `Upload the Excel or PDF worksheet that documents your ${quotesCount} supplier quote(s) (minimum 1, maximum 10). Maximum size: 10 MB.`}
                   </p>
 
                   <div className="mt-3 flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center">

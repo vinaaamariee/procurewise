@@ -618,8 +618,8 @@ export function OfficerPrVerificationPage() {
 
                             {/* Quotes Count */}
                             {item.linkedQuotes?.length ? (
-                              <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${item.linkedQuotes.length >= 3 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"}`}>
-                                {item.linkedQuotes.length}/3 Quotes
+                              <span className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-medium ${item.linkedQuotes.length >= 1 ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300" : "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300"}`}>
+                                {item.linkedQuotes.length} {item.linkedQuotes.length === 1 ? "Quote" : "Quotes"}
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500 dark:bg-slate-800 dark:text-slate-400">

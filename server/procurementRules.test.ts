@@ -12,25 +12,25 @@ describe("ProcureWise workflow rules", () => {
     expect(normalizeProcurementRole("user")).toBe("end_user");
   });
 
-  it("requires at least three supplier quotations and chooses the lowest compliant one", () => {
+  it("requires at least one supplier quotation and chooses the lowest compliant one", () => {
     const winner = selectLowestCompliantQuote([
       { id: 1, totalPrice: "1000.00", isCompliant: true },
       { id: 2, totalPrice: "850.00", isCompliant: false },
       { id: 3, totalPrice: "920.00", isCompliant: true },
     ]);
-    expect(hasRequiredSupplierQuotations(2)).toBe(false);
+    expect(hasRequiredSupplierQuotations(0)).toBe(false);
+    expect(hasRequiredSupplierQuotations(1)).toBe(true);
     expect(hasRequiredSupplierQuotations(3)).toBe(true);
-    expect(hasRequiredSupplierQuotations(4)).toBe(true);
     expect(hasRequiredSupplierQuotations(5)).toBe(true);
     expect(hasRequiredSupplierQuotations(10)).toBe(true);
     expect(winner?.id).toBe(3);
   });
 
-  it("enforces minimum of 3 suppliers and maximum of 10 suppliers threshold", () => {
-    expect(MIN_PRE_CANVASS_QUOTES).toBe(3);
+  it("enforces minimum of 1 supplier and maximum of 10 suppliers threshold", () => {
+    expect(MIN_PRE_CANVASS_QUOTES).toBe(1);
     expect(MAX_PRE_CANVASS_QUOTES).toBe(10);
     expect(hasValidSupplierQuotationCount(0)).toBe(false);
-    expect(hasValidSupplierQuotationCount(2)).toBe(false);
+    expect(hasValidSupplierQuotationCount(1)).toBe(true);
     expect(hasValidSupplierQuotationCount(3)).toBe(true);
     expect(hasValidSupplierQuotationCount(7)).toBe(true);
     expect(hasValidSupplierQuotationCount(10)).toBe(true);

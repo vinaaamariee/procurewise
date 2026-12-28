@@ -39,12 +39,21 @@ function formatMoney(amount: number | string | null | undefined) {
 export function OfficerDeliveryMonitoringPage() {
   const { user } = useAuth();
   const role = user ? normalizeProcurementRole(user.role) : "end_user";
-  const isOfficerOrAdmin = role === "procurement_officer" || role === "admin";
+  const canMonitorDelivery =
+    role === "procurement_officer" || role === "procurement_staff" || role === "admin";
+  const isSupplyRole = user?.role === "supply_officer";
 
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<string>("ALL");
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 6;
+
+  // Per-Item Delivery Tracking Modal
+  const [selectedPoForItems, setSelectedPoForItems] = useState<any | null>(null);
+  const [itemFilter, setItemFilter] = useState<"all" | "delivered" | "partial" | "pending">("all");
+  const [itemDrafts, setItemDrafts] = useState<
+    Array<{ itemId: number; description: string; unit: string; ordered: number; deliveredQuantity: number; deliveryRemarks: string }>
+  >([]);
 
   // Log Goods Receipt Modal
   const [selectedPoForDelivery, setSelectedPoForDelivery] = useState<any | null>(null);
@@ -65,7 +74,16 @@ export function OfficerDeliveryMonitoringPage() {
 
   const deliveryQuery = trpc.procurement.officer.delivery.list.useQuery(undefined, {
     retry: false,
-    enabled: isOfficerOrAdmin,
+    enabled: canMonitorDelivery,
+  });
+
+  const recordItemDeliveryMutation = trpc.procurement.officer.delivery.recordItemDelivery.useMutation({
+    onSuccess: (res) => {
+      toast.success(`Saved per-item check: ${res.deliveredCount}/${res.totalItems} items delivered.`);
+      setSelectedPoForItems(null);
+      void utils.procurement.officer.delivery.list.invalidate();
+    },
+    onError: (err) => toast.error(err.message),
   });
 
   const recordDeliveryMutation = trpc.procurement.officer.delivery.recordDelivery.useMutation({
@@ -193,13 +211,41 @@ export function OfficerDeliveryMonitoringPage() {
     });
   };
 
-  if (!isOfficerOrAdmin) {
+  const handleOpenItemCheck = (entry: any) => {
+    setSelectedPoForItems(entry);
+    setItemFilter("all");
+    const list = Array.isArray(entry.items) ? entry.items : [];
+    setItemDrafts(
+      list.map((it: any) => ({
+        itemId: it.id,
+        description: it.description,
+        unit: it.unit || "Unit",
+        ordered: Number(it.quantity) || 0,
+        deliveredQuantity: Number(it.deliveredQuantity ?? 0) || 0,
+        deliveryRemarks: it.deliveryRemarks || "",
+      }))
+    );
+  };
+
+  const handleSaveItemCheck = () => {
+    if (!selectedPoForItems || itemDrafts.length === 0) return;
+    recordItemDeliveryMutation.mutate({
+      purchaseOrderId: selectedPoForItems.order.id,
+      items: itemDrafts.map((d) => ({
+        itemId: d.itemId,
+        deliveredQuantity: d.deliveredQuantity,
+        deliveryRemarks: d.deliveryRemarks || undefined,
+      })),
+    });
+  };
+
+  if (!canMonitorDelivery) {
     return (
       <div className="mx-auto max-w-4xl py-12 px-4 text-center">
         <ShieldAlert className="mx-auto h-12 w-12 text-rose-500" />
         <h2 className="mt-4 text-xl font-bold text-slate-900 dark:text-white">Access Restricted</h2>
         <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-          This workbench is strictly mandated for the Procurement Officer to monitor supplier delivery timelines, goods receipt, and inspection acceptance.
+          This workbench is restricted to the Supply Officer, Procurement Staff, and Procurement Officer to monitor supplier delivery timelines, per-item receipt, and inspection acceptance.
         </p>
       </div>
     );
@@ -217,7 +263,7 @@ export function OfficerDeliveryMonitoringPage() {
               </span>
               <div>
                 <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
-                  Delivery & Inspection Monitoring
+                  {isSupplyRole ? "Supply Per-Item Delivery & Inspection" : "Delivery & Inspection Monitoring"}
                 </h1>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   Track supplier delivery timelines, goods receipt milestones, and final inspection and acceptance (IAR).
@@ -375,6 +421,11 @@ export function OfficerDeliveryMonitoringPage() {
                               <Truck className="mr-1 h-3.5 w-3.5" /> In Transit
                             </Badge>
                           )}
+                          {Array.isArray(item.items) && item.items.length > 0 && (
+                            <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                              {item.items.filter((it: any) => it.deliveryStatus === "delivered").length}/{item.items.length} items checked
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-3">
                           {item.iar ? (
@@ -391,7 +442,15 @@ export function OfficerDeliveryMonitoringPage() {
                           )}
                         </td>
                         <td className="px-4 py-3 text-right">
-                          <div className="flex items-center justify-end gap-2">
+                          <div className="flex flex-wrap items-center justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              onClick={() => handleOpenItemCheck(item)}
+                              className="min-h-11 px-3 text-xs font-semibold"
+                            >
+                              <Boxes className="mr-1.5 h-3.5 w-3.5" />
+                              Check Items
+                            </Button>
                             {!isDelivered && (
                               <Button
                                 onClick={() => handleOpenLogDelivery(item)}
@@ -601,6 +660,205 @@ export function OfficerDeliveryMonitoringPage() {
           </DialogContent>
         </Dialog>
       )}
+
+      {/* Per-Item Supply Delivery Tracking Modal */}
+      {selectedPoForItems && (() => {
+        const getItemStatus = (d: (typeof itemDrafts)[number]) =>
+          d.deliveredQuantity >= d.ordered && d.ordered > 0
+            ? "delivered"
+            : d.deliveredQuantity > 0
+            ? "partial"
+            : "pending";
+        const deliveredCount = itemDrafts.filter((d) => getItemStatus(d) === "delivered").length;
+        const partialCount = itemDrafts.filter((d) => getItemStatus(d) === "partial").length;
+        const pendingCount = itemDrafts.filter((d) => getItemStatus(d) === "pending").length;
+        const totalOrdered = itemDrafts.reduce((s, d) => s + d.ordered, 0);
+        const totalDelivered = itemDrafts.reduce((s, d) => s + d.deliveredQuantity, 0);
+        const fulfillmentPct = totalOrdered > 0 ? Math.round((totalDelivered / totalOrdered) * 100) : 0;
+        const visibleDrafts = itemDrafts
+          .map((d, idx) => ({ d, idx, status: getItemStatus(d) }))
+          .filter((entry) => itemFilter === "all" || entry.status === itemFilter);
+
+        return (
+          <Dialog open={Boolean(selectedPoForItems)} onOpenChange={(open) => !open && setSelectedPoForItems(null)}>
+            <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto p-5">
+              <DialogHeader className="border-b border-slate-200 dark:border-slate-800 pb-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="inline-flex items-center gap-1.5 rounded-full bg-[#881337]/10 px-2.5 py-0.5 text-xs font-semibold text-[#881337] dark:bg-rose-950/50 dark:text-rose-300">
+                      Supply &amp; Property Unit · Per-Item Check
+                    </div>
+                    <DialogTitle className="mt-1.5 text-lg font-bold text-slate-900 dark:text-white">
+                      {selectedPoForItems.order.poNumber} — Line Item Delivery
+                    </DialogTitle>
+                    <DialogDescription className="text-xs">
+                      Supplier: {selectedPoForItems.supplier?.companyName || `Supplier #${selectedPoForItems.order.supplierId}`} · PR: {selectedPoForItems.purchaseRequest?.prNumber || `#${selectedPoForItems.order.purchaseRequestId}`}
+                    </DialogDescription>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs font-bold">
+                    <span className="text-slate-600 dark:text-slate-400">Fulfillment:</span>
+                    <span className="tabular-nums text-[#881337] dark:text-rose-300">{fulfillmentPct}%</span>
+                  </div>
+                </div>
+
+                {/* KPI Strip */}
+                <div className="mt-3 grid grid-cols-4 gap-2 text-center">
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 dark:border-slate-800 dark:bg-slate-800/50">
+                    <div className="text-xs text-slate-500">Items</div>
+                    <div className="text-sm font-bold tabular-nums">{itemDrafts.length}</div>
+                  </div>
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-2 dark:border-emerald-900 dark:bg-emerald-950/30">
+                    <div className="text-xs text-emerald-700 dark:text-emerald-400">Delivered</div>
+                    <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">{deliveredCount}</div>
+                  </div>
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-2 dark:border-amber-900 dark:bg-amber-950/30">
+                    <div className="text-xs text-amber-700 dark:text-amber-400">Partial</div>
+                    <div className="text-sm font-bold text-amber-700 dark:text-amber-400 tabular-nums">{partialCount}</div>
+                  </div>
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-2 dark:border-slate-800 dark:bg-slate-800/50">
+                    <div className="text-xs text-slate-500">Pending</div>
+                    <div className="text-sm font-bold text-slate-600 dark:text-slate-300 tabular-nums">{pendingCount}</div>
+                  </div>
+                </div>
+
+                {/* Filter Pills & Progress */}
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1 text-xs">
+                    {(["all", "delivered", "partial", "pending"] as const).map((f) => (
+                      <button
+                        key={f}
+                        type="button"
+                        onClick={() => setItemFilter(f)}
+                        className={
+                          itemFilter === f
+                            ? "rounded-md bg-[#881337] px-2.5 py-1 font-semibold text-white capitalize"
+                            : "rounded-md px-2.5 py-1 font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 capitalize"
+                        }
+                      >
+                        {f}
+                      </button>
+                    ))}
+                  </div>
+                  <div className="h-2 w-full sm:w-44 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                    <div className="h-full bg-[#881337] transition-all" style={{ width: `${fulfillmentPct}%` }} />
+                  </div>
+                </div>
+              </DialogHeader>
+
+              {/* Stacked Per-Item List (No Horizontal Scroll) */}
+              <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                {visibleDrafts.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-slate-500">
+                    No line items match the selected filter.
+                  </div>
+                ) : (
+                  visibleDrafts.map(({ d, idx, status }) => {
+                    const itemPct = d.ordered > 0 ? Math.round((d.deliveredQuantity / d.ordered) * 100) : 0;
+                    const badgeClass =
+                      status === "delivered"
+                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                        : status === "partial"
+                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                        : "bg-slate-500/15 text-slate-600 dark:text-slate-300";
+
+                    return (
+                      <div key={d.itemId} className="py-3 space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <label className="flex items-start gap-2.5 cursor-pointer min-w-0">
+                            <input
+                              type="checkbox"
+                              checked={status === "delivered"}
+                              onChange={(e) => {
+                                const checked = e.target.checked;
+                                setItemDrafts((prev) =>
+                                  prev.map((row, i) =>
+                                    i === idx ? { ...row, deliveredQuantity: checked ? row.ordered : 0 } : row
+                                  )
+                                );
+                              }}
+                              className="mt-0.5 h-4 w-4 shrink-0 accent-[#881337] cursor-pointer"
+                            />
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-slate-900 dark:text-white leading-snug">
+                                {d.description}
+                              </div>
+                              <div className="text-xs text-slate-500 tabular-nums">
+                                {d.deliveredQuantity} of {d.ordered} {d.unit} ({itemPct}%)
+                              </div>
+                            </div>
+                          </label>
+                          <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize ${badgeClass}`}>
+                            {status}
+                          </span>
+                        </div>
+
+                        <div className="pl-6 grid grid-cols-1 sm:grid-cols-[auto_1fr] items-center gap-2 text-xs">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-slate-500">Qty:</span>
+                            <Input
+                              type="number"
+                              min={0}
+                              max={d.ordered}
+                              value={d.deliveredQuantity}
+                              onChange={(e) => {
+                                const val = Math.max(0, Math.min(d.ordered, Number(e.target.value) || 0));
+                                setItemDrafts((prev) =>
+                                  prev.map((row, i) => (i === idx ? { ...row, deliveredQuantity: val } : row))
+                                );
+                              }}
+                              className="h-8 w-20 text-center text-xs tabular-nums"
+                            />
+                            <span className="text-slate-500 tabular-nums">/ {d.ordered}</span>
+                          </div>
+                          <Input
+                            type="text"
+                            value={d.deliveryRemarks}
+                            onChange={(e) => {
+                              const text = e.target.value;
+                              setItemDrafts((prev) =>
+                                prev.map((row, i) => (i === idx ? { ...row, deliveryRemarks: text } : row))
+                              );
+                            }}
+                            placeholder="Add inspection or shortage remarks..."
+                            className="h-8 w-full min-w-0 text-xs"
+                          />
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <DialogFooter className="mt-3 border-t border-slate-200 dark:border-slate-800 pt-3 flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    setItemDrafts((prev) => prev.map((row) => ({ ...row, deliveredQuantity: row.ordered })))
+                  }
+                  className="text-xs"
+                >
+                  Mark All Delivered
+                </Button>
+                <div className="flex items-center gap-2 ml-auto">
+                  <Button type="button" variant="outline" onClick={() => setSelectedPoForItems(null)} className="text-xs">
+                    Cancel
+                  </Button>
+                  <Button
+                    type="button"
+                    disabled={recordItemDeliveryMutation.isPending || itemDrafts.length === 0}
+                    onClick={handleSaveItemCheck}
+                    className="text-xs bg-[#881337] hover:bg-[#70102e] text-white"
+                  >
+                    {recordItemDeliveryMutation.isPending && <LoaderCircle className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                    Save Per-Item Check
+                  </Button>
+                </div>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
+        );
+      })()}
     </div>
   );
 }

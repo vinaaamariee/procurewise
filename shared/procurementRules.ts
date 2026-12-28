@@ -4,6 +4,7 @@ export const PROCUREMENT_ROLES = [
   "procurement_officer_i",
   "procurement_officer_ii",
   "procurement_staff",
+  "supply_officer",
   "administrative_approver",
   "bac_secretariat",
   "bac",
@@ -13,7 +14,7 @@ export const PROCUREMENT_ROLES = [
   "admin",
 ] as const;
 export type ProcurementRole = (typeof PROCUREMENT_ROLES)[number];
-export const USER_ROLES = ["user", ...PROCUREMENT_ROLES, "supply_officer"] as const;
+export const USER_ROLES = ["user", ...PROCUREMENT_ROLES] as const;
 export type PersistedUserRole = (typeof USER_ROLES)[number];
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -57,6 +58,7 @@ export const OFFICIAL_ROLE_LABELS: Record<ProcurementRole, string> = {
   procurement_officer_i: "Procurement Officer I",
   procurement_officer_ii: "Procurement Officer II",
   procurement_staff: "Procurement Staff",
+  supply_officer: "Supply Officer",
   administrative_approver: "Administrative Approver",
   bac_secretariat: "BAC Secretariat",
   bac: "Bids and Awards Committee",
@@ -142,9 +144,9 @@ export function countValidPreCanvassQuotes(quotes: PreCanvassQuoteCandidate[], p
 
 /**
  * Submission guard: Verifies whether the pre-canvass has met or exceeded
- * the required quotation threshold (minimum 3 suppliers, maximum 10).
+ * the required quotation threshold (minimum 1 supplier, maximum 10).
  */
-export const MIN_PRE_CANVASS_QUOTES = 3;
+export const MIN_PRE_CANVASS_QUOTES = 1;
 export const MAX_PRE_CANVASS_QUOTES = 10;
 
 export function hasRequiredSupplierQuotations(quoteCount: number): boolean {

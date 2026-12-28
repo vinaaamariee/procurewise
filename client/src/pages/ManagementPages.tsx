@@ -342,8 +342,8 @@ export function RfqPage() {
                   <td className="px-4 py-3 font-semibold text-[#7b1e1e]">{rfq.rfqNumber}</td>
                   <td className="px-4 py-3 text-[#65717e]">PR #{rfq.purchaseRequestId}</td>
                   <td className="px-4 py-3">
-                    <StatusBadge tone={quotations >= 3 ? "approved" : "pending"}>
-                      {quotations}/3 SUPPLIERS
+                    <StatusBadge tone={quotations >= 1 ? "approved" : "pending"}>
+                      {quotations < 1 ? `${quotations}/1 SUPPLIER` : `${quotations}/10 SUPPLIERS`}
                     </StatusBadge>
                   </td>
                   <td className="px-4 py-3">

@@ -215,6 +215,11 @@ export const purchaseRequestItems = procurewiseSchema.table("purchase_request_it
   unit: varchar("unit", { length: 40 }).notNull(),
   estimatedUnitCost: decimal("estimatedUnitCost", { precision: 14, scale: 2 }).notNull(),
   totalCost: decimal("totalCost", { precision: 14, scale: 2 }).notNull(),
+  deliveredQuantity: decimal("deliveredQuantity", { precision: 12, scale: 2 }).default("0").notNull(),
+  deliveryStatus: varchar("deliveryStatus", { length: 32 }).default("pending").notNull(),
+  deliveryRemarks: text("deliveryRemarks"),
+  deliveryCheckedById: integer("deliveryCheckedById").references(() => users.id, { onDelete: "set null" }),
+  deliveryCheckedAt: timestamp("deliveryCheckedAt"),
 }, (table) => [index("pr_item_pr_idx").on(table.purchaseRequestId), index("pr_item_catalog_idx").on(table.catalogItemId)]);
 
 export const preCanvasses = procurewiseSchema.table("pre_canvasses", {

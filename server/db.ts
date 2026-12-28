@@ -599,7 +599,7 @@ export async function getWorkspaceSetup() {
     readiness: [
       { key: "offices", label: "Requesting office", complete: officeRows.length > 0, detail: officeRows.length ? `${officeRows.length} active office record(s)` : "Add at least one requesting office." },
       { key: "objects", label: "Object of expenditure", complete: objectRows.length > 0, detail: objectRows.length ? `${objectRows.length} active expenditure object(s)` : "Add at least one expenditure object." },
-      { key: "suppliers", label: "Supplier registry", complete: supplierRows.length >= 3, detail: supplierRows.length >= 3 ? `${supplierRows.length} active suppliers available for canvass.` : "Register at least three active suppliers for Pre-Canvass." },
+      { key: "suppliers", label: "Supplier registry", complete: supplierRows.length >= MIN_PRE_CANVASS_QUOTES, detail: supplierRows.length >= MIN_PRE_CANVASS_QUOTES ? `${supplierRows.length} active supplier(s) available for canvass.` : "Register at least one active supplier for Pre-Canvass." },
       { key: "budget", label: `FY ${new Date().getFullYear()} budget allotment`, complete: allotmentRows.length > 0, detail: allotmentRows.length ? `${allotmentRows.length} current-year allotment record(s)` : "Record at least one current-year budget allotment." },
       { key: "signatories", label: "PO signatories", complete: signatoriesReady, detail: signatoriesReady ? "Authorised official and accounting signatory are recorded." : "Record the authorised official, designation, and Chief Accountant." },
     ],
@@ -1654,9 +1654,9 @@ export async function transmitRfqToBac(
     }
   }
 
-  // Auto-adopt pre-canvass quotes into RFQ if supplier quotations are empty / less than 3
+  // Auto-adopt pre-canvass quotes into RFQ if supplier quotations are below minimum
   const currentQuotes = await db.select().from(supplierQuotations).where(eq(supplierQuotations.rfqId, rfq.id));
-  if (currentQuotes.length < 3) {
+  if (currentQuotes.length < MIN_PRE_CANVASS_QUOTES) {
     const [preCanvass] = await db.select().from(preCanvasses).where(eq(preCanvasses.purchaseRequestId, rfq.purchaseRequestId)).limit(1);
     if (preCanvass) {
       const preQuotes = await db.select().from(preCanvassQuotes).where(eq(preCanvassQuotes.preCanvassId, preCanvass.id));
@@ -1886,8 +1886,8 @@ export async function releasePurchaseOrder(
 export async function listDeliveryMonitoring(user: User) {
   const db = await requireDb();
   const actorRole = normalizeProcurementRole(user.role);
-  if (!roleCanAct(actorRole, ["procurement_officer", "admin"])) {
-    throw new Error("Access restricted to Procurement Officer.");
+  if (!roleCanAct(actorRole, ["procurement_officer", "procurement_staff", "admin"])) {
+    throw new Error("Access restricted to Supply Officer, Procurement Staff, or Procurement Officer.");
   }
   const orders = await db.select().from(purchaseOrders).orderBy(desc(purchaseOrders.createdAt));
   const poIds = orders.map((o) => o.id);
@@ -1902,12 +1902,16 @@ export async function listDeliveryMonitoring(user: User) {
   const prList = prIds.length > 0
     ? await db.select().from(purchaseRequests).where(inArray(purchaseRequests.id, prIds))
     : [];
+  const prItemsList = prIds.length > 0
+    ? await db.select().from(purchaseRequestItems).where(inArray(purchaseRequestItems.purchaseRequestId, prIds))
+    : [];
   const iarAudits = await db.select().from(auditTrails).where(eq(auditTrails.action, "inspection_iar_recorded")).orderBy(desc(auditTrails.createdAt));
 
   return orders.map((order) => {
     const receipt = receipts.find((r) => r.purchaseOrderId === order.id) || null;
     const supplier = supplierList.find((s) => s.id === order.supplierId) || null;
     const pr = prList.find((p) => p.id === order.purchaseRequestId) || null;
+    const items = prItemsList.filter((it) => it.purchaseRequestId === order.purchaseRequestId);
     const iarAudit = iarAudits.find((a) => a.entityId === order.id);
     const iarDetails = (iarAudit?.details as any) || null;
 
@@ -1915,6 +1919,7 @@ export async function listDeliveryMonitoring(user: User) {
       order,
       supplier,
       purchaseRequest: pr,
+      items,
       deliveryReceipt: receipt,
       iar: iarDetails ? {
         iarNumber: iarDetails.iarNumber,
@@ -1925,6 +1930,91 @@ export async function listDeliveryMonitoring(user: User) {
       } : null,
     };
   });
+}
+
+export async function recordItemDelivery(
+  input: {
+    purchaseOrderId: number;
+    items: Array<{
+      itemId: number;
+      deliveredQuantity: number;
+      deliveryRemarks?: string;
+    }>;
+  },
+  user: User
+) {
+  const db = await requireDb();
+  const actorRole = normalizeProcurementRole(user.role);
+  if (!roleCanAct(actorRole, ["procurement_officer", "procurement_staff", "admin"])) {
+    throw new Error("Access restricted to Supply Officer, Procurement Staff, or Procurement Officer.");
+  }
+  const [po] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, input.purchaseOrderId)).limit(1);
+  if (!po) throw new Error("Purchase Order not found.");
+
+  const prItems = await db
+    .select()
+    .from(purchaseRequestItems)
+    .where(eq(purchaseRequestItems.purchaseRequestId, po.purchaseRequestId));
+  const itemMap = new Map(prItems.map((i) => [i.id, i]));
+  const now = new Date();
+
+  let deliveredCount = 0;
+  let partialCount = 0;
+  let pendingCount = 0;
+
+  for (const entry of input.items) {
+    const existing = itemMap.get(entry.itemId);
+    if (!existing) continue;
+    const ordered = Number(existing.quantity) || 0;
+    const clamped = Math.max(0, Math.min(ordered, Number(entry.deliveredQuantity) || 0));
+    const status = clamped >= ordered && ordered > 0 ? "delivered" : clamped > 0 ? "partial" : "pending";
+
+    await db
+      .update(purchaseRequestItems)
+      .set({
+        deliveredQuantity: clamped.toFixed(2),
+        deliveryStatus: status,
+        deliveryRemarks: entry.deliveryRemarks?.trim() || null,
+        deliveryCheckedById: user.id,
+        deliveryCheckedAt: now,
+      })
+      .where(eq(purchaseRequestItems.id, existing.id));
+  }
+
+  const updatedItems = await db
+    .select()
+    .from(purchaseRequestItems)
+    .where(eq(purchaseRequestItems.purchaseRequestId, po.purchaseRequestId));
+
+  for (const it of updatedItems) {
+    if (it.deliveryStatus === "delivered") deliveredCount++;
+    else if (it.deliveryStatus === "partial") partialCount++;
+    else pendingCount++;
+  }
+
+  await writeAuditEvent({
+    entityType: "purchase_order",
+    entityId: po.id,
+    action: "item_delivery_checked",
+    performedById: user.id,
+    performedByRole: actorRole,
+    details: {
+      poNumber: po.poNumber,
+      totalItems: updatedItems.length,
+      deliveredCount,
+      partialCount,
+      pendingCount,
+    },
+  });
+
+  return {
+    purchaseOrderId: po.id,
+    totalItems: updatedItems.length,
+    deliveredCount,
+    partialCount,
+    pendingCount,
+    allDelivered: updatedItems.length > 0 && deliveredCount === updatedItems.length,
+  };
 }
 
 export async function recordInspectionMilestone(
@@ -1940,8 +2030,8 @@ export async function recordInspectionMilestone(
 ) {
   const db = await requireDb();
   const actorRole = normalizeProcurementRole(user.role);
-  if (!roleCanAct(actorRole, ["procurement_officer", "admin"])) {
-    throw new Error("Access restricted to Procurement Officer.");
+  if (!roleCanAct(actorRole, ["procurement_officer", "procurement_staff", "admin"])) {
+    throw new Error("Access restricted to Supply Officer, Procurement Staff, or Procurement Officer.");
   }
   const [po] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, input.purchaseOrderId)).limit(1);
   if (!po) throw new Error("Purchase Order not found.");
@@ -2632,11 +2722,11 @@ export async function advancePurchaseRequest(input: { purchaseRequestId: number;
     const [preCanvass] = await db.select().from(preCanvasses).where(eq(preCanvasses.purchaseRequestId, pr.id)).limit(1);
     if (preCanvass) {
       const quotes = await db.select().from(preCanvassQuotes).where(eq(preCanvassQuotes.preCanvassId, preCanvass.id));
-      if (quotes.length > 0 && quotes.length < 3) {
-        throw new Error("Submit a complete three-supplier Pre-Canvass before forwarding the procurement package.");
+      if (quotes.length < MIN_PRE_CANVASS_QUOTES) {
+        throw new Error("Submit a complete Pre-Canvass before forwarding the procurement package.");
       }
       const [attachment] = await db.select().from(procurementDocuments).where(and(eq(procurementDocuments.entityType, "pre_canvass"), eq(procurementDocuments.entityId, preCanvass.id))).limit(1);
-      if (preCanvass.status === "draft" && quotes.length >= 3) {
+      if (preCanvass.status === "draft" && quotes.length >= MIN_PRE_CANVASS_QUOTES) {
         await db.update(preCanvasses).set({ status: "submitted", updatedAt: new Date() }).where(eq(preCanvasses.id, preCanvass.id));
         await recordAudit({
           entityType: "pre_canvass",
@@ -3466,7 +3556,7 @@ export async function submitPreCanvass(preCanvassId: number, user: User, options
   if (!preCanvass || (preCanvass.preparedById !== user.id && !isOfficerOrAdmin)) throw new Error("This Pre-Canvass cannot be submitted by the current user.");
   const quotes = await db.select().from(preCanvassQuotes).where(eq(preCanvassQuotes.preCanvassId, preCanvassId));
   const validQuotes = getValidPreCanvassQuotes(quotes);
-  if (!hasRequiredSupplierQuotations(validQuotes.length)) throw new Error("A minimum of three (3) supplier quotes are required before forwarding the Pre-Canvass to the Procurement Officer.");
+  if (!hasRequiredSupplierQuotations(validQuotes.length)) throw new Error("A minimum of one (1) supplier quote is required before forwarding the Pre-Canvass to the Procurement Officer.");
   if (validQuotes.length > MAX_PRE_CANVASS_QUOTES) throw new Error(`A maximum of ${MAX_PRE_CANVASS_QUOTES} supplier quotes can be submitted.`);
   await requirePreliminaryQuotationAttachment(db, preCanvassId);
   await db.update(preCanvasses).set({ status: "submitted" }).where(eq(preCanvasses.id, preCanvassId));
@@ -3479,11 +3569,11 @@ export async function createAbstractOfCanvass(preCanvassId: number, user: User) 
   if (!preCanvass || preCanvass.status !== "submitted") throw new Error("A submitted Pre-Canvass is required before an Abstract of Canvass can be generated.");
   const quotes = await db.select().from(preCanvassQuotes).where(eq(preCanvassQuotes.preCanvassId, preCanvassId));
   const validQuotes = getValidPreCanvassQuotes(quotes);
-  if (!hasRequiredSupplierQuotations(validQuotes.length)) throw new Error("A minimum of three (3) supplier quotes are required before an Abstract of Canvass can be generated.");
+  if (!hasRequiredSupplierQuotations(validQuotes.length)) throw new Error("A minimum of one (1) supplier quote is required before an Abstract of Canvass can be generated.");
   const recommendation = selectLowestCompliantQuote(validQuotes.map((quote) => ({ ...quote, isCompliant: quote.isCompliant === 1 })));
   if (!recommendation) throw new Error("No compliant supplier quote is available for recommendation.");
   const abstractNumber = `AOC-${new Date().getFullYear()}-${Date.now().toString().slice(-7)}`;
-  await db.insert(abstractsOfCanvass).values({ abstractNumber, preCanvassId, recommendedSupplierId: recommendation.supplierId, recommendationReason: "Lowest compliant supplier selected from the End-User's Pre-Canvass supplier quotations (minimum 3).", preparedById: user.id });
+  await db.insert(abstractsOfCanvass).values({ abstractNumber, preCanvassId, recommendedSupplierId: recommendation.supplierId, recommendationReason: "Lowest compliant supplier selected from the End-User's Pre-Canvass supplier quotations (minimum 1).", preparedById: user.id });
   await db.update(preCanvasses).set({ status: "abstracted" }).where(eq(preCanvasses.id, preCanvassId));
   await writeAuditEvent({ entityType: "abstract_of_canvass", entityId: preCanvassId, action: "recommended", performedById: user.id, performedByRole: normalizeProcurementRole(user.role), details: { abstractNumber, recommendedSupplierId: recommendation.supplierId } });
 }
@@ -3596,7 +3686,7 @@ export async function createMcdmRecommendation(preCanvassId: number, user: User)
   const [preCanvass] = await db.select().from(preCanvasses).where(eq(preCanvasses.id, preCanvassId)).limit(1);
   if (!preCanvass || !["submitted", "abstracted"].includes(preCanvass.status)) throw new Error("A submitted or abstracted Pre-Canvass is required for MCDM recommendation.");
   const quotes = await db.select().from(preCanvassQuotes).where(eq(preCanvassQuotes.preCanvassId, preCanvassId));
-  if (!hasRequiredSupplierQuotations(quotes.length)) throw new Error("Three supplier quotations are required for MCDM recommendation.");
+  if (!hasRequiredSupplierQuotations(quotes.length)) throw new Error("At least one supplier quotation is required for MCDM recommendation.");
   const scored = calculateMcdmScores(quotes);
   if (!scored.length) throw new Error("At least one compliant supplier quotation is required for MCDM recommendation.");
   const top = scored[0];
@@ -3766,8 +3856,8 @@ export async function createQuotationAbstract(
   const rfqId = typeof inputOrRfqId === "number" ? inputOrRfqId : inputOrRfqId.rfqId;
   let quotes = await db.select().from(supplierQuotations).where(eq(supplierQuotations.rfqId, rfqId));
 
-  // If RFQ has < 3 quotes, auto-adopt from linked Pre-Canvass if available
-  if (quotes.length < 3) {
+  // If RFQ has fewer than minimum quotes, auto-adopt from linked Pre-Canvass if available
+  if (quotes.length < MIN_PRE_CANVASS_QUOTES) {
     const [rfq] = await db.select().from(rfqs).where(eq(rfqs.id, rfqId)).limit(1);
     if (rfq) {
       const [preCanvass] = await db
@@ -3801,7 +3891,7 @@ export async function createQuotationAbstract(
     }
   }
 
-  if (quotes.length < 3) throw new Error("At least three supplier quotations are required before an Abstract of Quotation can be generated.");
+  if (quotes.length < MIN_PRE_CANVASS_QUOTES) throw new Error("At least one supplier quotation is required before an Abstract of Quotation can be generated.");
   const compliant = quotes.filter((quote) => quote.isCompliant === 1).sort((a, b) => Number(a.totalPrice) - Number(b.totalPrice));
   const defaultRecommended = compliant[0];
   if (!defaultRecommended) throw new Error("No compliant supplier quotation is available for recommendation.");
@@ -3874,8 +3964,8 @@ export async function forwardRfqToBacForAoq(
   if (!rfq) throw new Error("RFQ not found.");
   let quotes = await db.select().from(supplierQuotations).where(eq(supplierQuotations.rfqId, input.rfqId));
 
-  // If RFQ has < 3 quotes, auto-adopt from linked Pre-Canvass if available
-  if (quotes.length < 3) {
+  // If RFQ has fewer than minimum quotes, auto-adopt from linked Pre-Canvass if available
+  if (quotes.length < MIN_PRE_CANVASS_QUOTES) {
     const [preCanvass] = await db
       .select()
       .from(preCanvasses)
@@ -3906,8 +3996,8 @@ export async function forwardRfqToBacForAoq(
     }
   }
 
-  if (quotes.length < 3) {
-    throw new Error(`Mandatory canvass requirement: At least three (3) supplier quotations are required before forwarding to BAC (currently ${quotes.length}/3).`);
+  if (quotes.length < MIN_PRE_CANVASS_QUOTES) {
+    throw new Error(`Mandatory canvass requirement: At least one (1) supplier quotation is required before forwarding to BAC (currently ${quotes.length}/${MIN_PRE_CANVASS_QUOTES}).`);
   }
   const [pr] = await db.select().from(purchaseRequests).where(eq(purchaseRequests.id, rfq.purchaseRequestId)).limit(1);
 
@@ -3966,7 +4056,7 @@ export async function recordRfqQuotationOpening(
   const [rfq] = await db.select().from(rfqs).where(eq(rfqs.id, input.rfqId)).limit(1);
   if (!rfq) throw new Error("RFQ not found.");
   const quotes = await db.select().from(supplierQuotations).where(eq(supplierQuotations.rfqId, input.rfqId));
-  if (quotes.length < 3) throw new Error("At least three (3) supplier quotations are required for opening.");
+  if (quotes.length < MIN_PRE_CANVASS_QUOTES) throw new Error("At least one (1) supplier quotation is required for opening.");
 
   const chairperson = input.chairpersonName?.trim() || "DOREEN C. CASTILLO";
   const location = input.openingLocation?.trim() || "BAC Conference Room, Batanes State College";
