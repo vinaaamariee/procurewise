@@ -33,7 +33,6 @@ interface PrCreationDraft {
   currentStep: 1 | 2 | 3 | 4;
   ppmpOfficeId: string;
   ppmpObjectId: string;
-  customPpmpBudget: string;
   customPpmpTitle: string;
   customPpmpYear: number;
   customFundSource: string;
@@ -1192,7 +1191,6 @@ function PurchaseRequestForm({
   const [customPpmpYear, setCustomPpmpYear] = useState<number>(() => initialDraft?.customPpmpYear || new Date().getFullYear());
   const [ppmpOfficeId, setPpmpOfficeId] = useState(() => initialDraft?.ppmpOfficeId || "");
   const [ppmpObjectId, setPpmpObjectId] = useState(() => initialDraft?.ppmpObjectId || "");
-  const [customPpmpBudget, setCustomPpmpBudget] = useState(() => initialDraft?.customPpmpBudget || "");
   const [customFundSource, setCustomFundSource] = useState(() => initialDraft?.customFundSource || "General Appropriations Act");
 
   // Combined 3-Document Upload states
@@ -1287,7 +1285,6 @@ function PurchaseRequestForm({
       currentStep,
       ppmpOfficeId: ppmpOfficeId || officeId,
       ppmpObjectId: ppmpObjectId || objectId,
-      customPpmpBudget,
       customPpmpTitle,
       customPpmpYear,
       customFundSource,
@@ -1306,7 +1303,6 @@ function PurchaseRequestForm({
     officeId,
     ppmpObjectId,
     objectId,
-    customPpmpBudget,
     customPpmpTitle,
     customPpmpYear,
     customFundSource,
@@ -1491,23 +1487,10 @@ function PurchaseRequestForm({
       },
     ]);
 
-  const activeBudgetCeiling = useMemo(() => {
-    const custom = Number(customPpmpBudget);
-    return !isNaN(custom) && custom > 0 ? custom : 0;
-  }, [customPpmpBudget]);
-
-  const isOverBudget = activeBudgetCeiling > 0 && total > activeBudgetCeiling + 0.001;
-  const remainingBudget = activeBudgetCeiling > 0 ? Math.max(0, activeBudgetCeiling - total) : 0;
-  const overBudgetAmount = isOverBudget ? total - activeBudgetCeiling : 0;
-  const budgetUtilizationRatio = activeBudgetCeiling > 0 ? total / activeBudgetCeiling : 0;
-  const budgetUtilizationPct = activeBudgetCeiling > 0 ? Math.min(Math.round(budgetUtilizationRatio * 100), 999) : 0;
-
-  const isCustomBudgetValid = !isNaN(Number(customPpmpBudget)) && Number(customPpmpBudget) > 0;
   const isStep1Valid = Boolean(
     (uploadedFile || selectedPpmpId) &&
     marketScopingFile &&
     preCanvassFile &&
-    isCustomBudgetValid &&
     (ppmpOfficeId || officeId) &&
     (ppmpObjectId || objectId)
   );
@@ -1523,10 +1506,6 @@ function PurchaseRequestForm({
     }
     if (!preCanvassFile) {
       toast.error("Please upload your Pre-Canvass Form (preliminary quotation worksheet).");
-      return;
-    }
-    if (!customPpmpBudget.trim() || isNaN(Number(customPpmpBudget)) || Number(customPpmpBudget) <= 0) {
-      toast.error("Please enter a valid Approved PPMP Budget Ceiling greater than ₱0.00.");
       return;
     }
     if (ppmpOfficeId) setOfficeId(ppmpOfficeId);
@@ -1575,21 +1554,6 @@ function PurchaseRequestForm({
       );
       return;
     }
-    if (isOverBudget) {
-      toast.error(
-        `Budget Limiter Alert: Total Estimated Cost (₱${total.toLocaleString("en-PH", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}) exceeds the Approved PPMP Budget Ceiling of ₱${activeBudgetCeiling.toLocaleString("en-PH", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })} by ₱${overBudgetAmount.toLocaleString("en-PH", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}. Please adjust item quantities or unit prices before proceeding.`
-      );
-      return;
-    }
     setAttemptedSubmit(false);
     setCurrentStep(3);
   };
@@ -1607,19 +1571,6 @@ function PurchaseRequestForm({
   const handleFinalSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     setAttemptedSubmit(true);
-
-    if (isOverBudget) {
-      toast.error(
-        `Cannot submit: Total Estimated Cost (₱${total.toLocaleString("en-PH", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}) exceeds the Approved PPMP Budget Ceiling of ₱${activeBudgetCeiling.toLocaleString("en-PH", {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 2,
-        })}.`
-      );
-      return;
-    }
 
     const resolvedOffice = setup?.offices.find(
       (o) => String(o.id) === (officeId || ppmpOfficeId)
@@ -1661,7 +1612,7 @@ function PurchaseRequestForm({
         ? {
             title: customPpmpTitle.trim() || "Annual Department PPMP",
             fiscalYear: customPpmpYear,
-            plannedAmount: activeBudgetCeiling,
+            plannedAmount: total,
           }
         : null,
       marketScopingFile,
@@ -1723,7 +1674,7 @@ function PurchaseRequestForm({
                   setCurrentStep(stepNumber);
                 } else if (stepNumber === 2 && isStep1Valid) {
                   setCurrentStep(2);
-                } else if (stepNumber === 3 && isStep1Valid && !isOverBudget) {
+                } else if (stepNumber === 3 && isStep1Valid) {
                   setCurrentStep(3);
                 }
               }}
@@ -1748,14 +1699,14 @@ function PurchaseRequestForm({
       </nav>
 
       {/* ===================================================================== */}
-      {/* STEP 1 OF 4: UPLOAD REQUIRED DOCUMENTS & BUDGET PLAN                  */}
+      {/* STEP 1 OF 4: UPLOAD REQUIRED DOCUMENTS                                */}
       {/* ===================================================================== */}
       {currentStep === 1 && (
         <section className="rounded-2xl border-2 border-slate-300 bg-white p-6 shadow-sm dark:border-slate-700 dark:bg-slate-900 space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b-2 border-slate-200 pb-4 dark:border-slate-800">
             <div>
               <h2 className="text-xl font-bold text-slate-900 dark:text-slate-100">
-                Step 1 of 4: Upload Required Documents &amp; Budget Plan
+                Step 1 of 4: Upload Required Documents
               </h2>
               <p className="mt-1.5 text-base text-slate-700 dark:text-slate-300">
                 Upload your signed PPMP, Market Scoping document, and Pre-Canvass Form together on one window before adding line items.
@@ -1832,9 +1783,9 @@ function PurchaseRequestForm({
             />
           </div>
 
-          {/* Department / Office & Budget Allocation Details */}
-          <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
-            <div className="min-w-0">
+          {/* Department / Office Selection */}
+          <div className="grid grid-cols-1 gap-4 pt-2">
+            <div className="min-w-0 max-w-xl">
               <Label className="text-base font-bold text-slate-900 dark:text-slate-100">
                 Requesting Office / Department
               </Label>
@@ -1851,29 +1802,6 @@ function PurchaseRequestForm({
                   placeholder="Select your BSC Office / Department"
                 />
               </div>
-            </div>
-
-            <div>
-              <Label htmlFor="ppmp-budget-ceiling" className="text-base font-bold text-slate-900 dark:text-slate-100">
-                Approved PPMP Budget Ceiling (PHP) <span className="text-rose-700 dark:text-rose-400">*</span>
-              </Label>
-              <Input
-                id="ppmp-budget-ceiling"
-                type="number"
-                min="1"
-                step="0.01"
-                value={customPpmpBudget}
-                onChange={(e) => setCustomPpmpBudget(e.target.value)}
-                placeholder="e.g., 50000.00"
-                className={`mt-2 ${
-                  customPpmpBudget.trim() && (isNaN(Number(customPpmpBudget)) || Number(customPpmpBudget) <= 0)
-                    ? "border-rose-500 focus-visible:ring-rose-500"
-                    : ""
-                }`}
-              />
-              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                Mandatory budget ceiling under BSC Budgetary Control. Total line items in Step 2 cannot exceed this amount.
-              </p>
             </div>
           </div>
 
@@ -1927,29 +1855,6 @@ function PurchaseRequestForm({
               procedureRef="Single-Category Rule"
               role="End-User"
             />
-          </div>
-
-          {/* PPMP Budget Ceiling Context Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/90 px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-800/50">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="font-semibold text-slate-800 dark:text-slate-200">
-                Approved Budget Plan:
-              </span>
-              <span className="truncate text-slate-600 dark:text-slate-400">
-                {uploadedFile?.name || "Verified PPMP Document"}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-center gap-4 text-xs font-semibold">
-              <span className="text-slate-700 dark:text-slate-300">
-                Ceiling: <strong>₱{activeBudgetCeiling.toLocaleString("en-PH", { minimumFractionDigits: 2 })}</strong>
-              </span>
-              <span className="text-slate-700 dark:text-slate-300">
-                Est. Cost: <strong className={isOverBudget ? "text-rose-600" : "text-emerald-600"}>₱{total.toLocaleString("en-PH", { minimumFractionDigits: 2 })}</strong>
-              </span>
-              <span className={isOverBudget ? "text-rose-600 font-bold" : "text-emerald-700 dark:text-emerald-400 font-bold"}>
-                Remaining: ₱{remainingBudget.toLocaleString("en-PH", { minimumFractionDigits: 2 })}
-              </span>
-            </div>
           </div>
 
           {/* Category Selector */}
@@ -2157,18 +2062,13 @@ function PurchaseRequestForm({
               className="min-h-12 border-2"
             >
               <ArrowLeft className="h-5 w-5" />
-              <span>← Back to Step 1 (Documents &amp; Budget)</span>
+              <span>← Back to Step 1 (Documents)</span>
             </Button>
 
             <Button
               type="button"
-              disabled={isOverBudget}
               onClick={handleAdvanceFromStep2}
-              className={`min-h-12 text-white ${
-                isOverBudget
-                  ? "bg-slate-400 cursor-not-allowed opacity-60 dark:bg-slate-700 hover:bg-slate-400"
-                  : "bg-[#881337] hover:bg-[#70102e]"
-              }`}
+              className="min-h-12 bg-[#881337] text-white hover:bg-[#70102e]"
             >
               <span>Next Step: Purpose of Request</span>
               <ArrowRight className="h-5 w-5" />
@@ -2217,15 +2117,15 @@ function PurchaseRequestForm({
               </Button>
             </div>
             <div className="grid gap-2 sm:grid-cols-3 text-xs">
-              <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900 truncate">
+              <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900 truncate" title={uploadedFile?.name || "Verified PPMP"}>
                 <span className="text-slate-500 text-[10px] block">PPMP Plan:</span>
                 <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{uploadedFile?.name || "Verified PPMP"}</span>
               </div>
-              <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900 truncate">
+              <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900 truncate" title={marketScopingFile?.name || "Verified Document"}>
                 <span className="text-slate-500 text-[10px] block">Market Scoping:</span>
                 <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{marketScopingFile?.name || "Verified Document"}</span>
               </div>
-              <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900 truncate">
+              <div className="rounded-md border border-slate-200 bg-white p-2 dark:border-slate-800 dark:bg-slate-900 truncate" title={preCanvassFile?.name || "Verified Worksheet"}>
                 <span className="text-slate-500 text-[10px] block">Pre-Canvass Form:</span>
                 <span className="font-semibold text-slate-800 dark:text-slate-200 truncate block">{preCanvassFile?.name || "Verified Worksheet"}</span>
               </div>
@@ -2376,22 +2276,6 @@ function PurchaseRequestForm({
             />
           </div>
 
-          {/* Budget Limiter Over-Ceiling Blocker Banner */}
-          {isOverBudget && (
-            <div
-              role="alert"
-              className="flex items-start gap-3 rounded-xl border-2 border-rose-500 bg-rose-50 p-4 text-base font-semibold text-rose-950 dark:border-rose-600 dark:bg-rose-950/60 dark:text-rose-100"
-            >
-              <AlertTriangle className="mt-0.5 h-6 w-6 shrink-0 text-rose-600 dark:text-rose-400" />
-              <div>
-                <p className="font-bold">Cannot Submit: Approved PPMP Budget Ceiling Exceeded</p>
-                <p className="text-sm font-normal">
-                  Total Estimated Cost (₱{total.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}) exceeds the Approved PPMP Budget Ceiling of ₱{activeBudgetCeiling.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} by ₱{overBudgetAmount.toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}. Please return to Step 2 to adjust line items.
-                </p>
-              </div>
-            </div>
-          )}
-
           {/* Notification Info Banner */}
           <div className="rounded-xl border-2 border-blue-200 bg-blue-50 p-4 text-xs sm:text-sm text-blue-900 dark:border-blue-800 dark:bg-blue-950/40 dark:text-blue-100">
             <div className="flex items-start gap-3">
@@ -2417,12 +2301,8 @@ function PurchaseRequestForm({
 
             <Button
               type="submit"
-              disabled={isSaving || isOverBudget}
-              className={`min-h-12 px-6 py-3 text-base font-bold text-white ${
-                isOverBudget
-                  ? "bg-slate-400 cursor-not-allowed opacity-60 dark:bg-slate-700 hover:bg-slate-400"
-                  : "bg-[#881337] hover:bg-[#70102e]"
-              }`}
+              disabled={isSaving}
+              className="min-h-12 px-6 py-3 text-base font-bold bg-[#881337] text-white hover:bg-[#70102e]"
             >
               {isSaving ? (
                 <LoaderCircle className="h-5 w-5 animate-spin text-white" />

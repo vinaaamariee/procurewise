@@ -252,43 +252,61 @@ export function OfficeSelect({
   return (
     <div className={cn("relative w-full min-w-0", className)}>
       <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            id={id}
-            type="button"
-            variant="outline"
-            role="combobox"
-            aria-expanded={open}
-            disabled={disabled}
-            title={displayText}
-            className={cn(
-              "flex h-9 w-full min-w-0 max-w-full shrink items-center justify-between overflow-hidden rounded-[4px] border border-border bg-background px-3 text-xs font-normal text-foreground hover:bg-muted/50 focus:outline-none focus:ring-1 focus:ring-ring dark:border-[#46515c] dark:bg-[#1b2229] dark:text-[#f1f5f8]",
-              !selectedOffice && !allowAll && "text-muted-foreground dark:text-[#8896a6]",
-              triggerClassName
-            )}
-          >
-            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-left" title={displayText}>
-              <Building2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
-              <span className="min-w-0 flex-1 truncate">{displayText}</span>
-            </div>
-            <div className="flex items-center gap-1 shrink-0 ml-2">
-              {allowClear && selectedOffice && !disabled && (
-                <span
-                  role="button"
-                  tabIndex={0}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleSelect(null);
-                  }}
-                  className="rounded-full p-0.5 hover:bg-muted text-muted-foreground hover:text-foreground"
-                >
-                  <X className="h-3 w-3" />
-                </span>
+        <Tooltip delayDuration={200}>
+          <TooltipTrigger asChild>
+            <PopoverTrigger asChild>
+              <Button
+                id={id}
+                type="button"
+                variant="outline"
+                role="combobox"
+                aria-expanded={open}
+                disabled={disabled}
+                title={displayText}
+                className={cn(
+                  "flex h-9 w-full min-w-0 max-w-full shrink items-center justify-between overflow-hidden rounded-[4px] border border-border bg-background px-3 text-xs font-normal text-foreground hover:bg-muted/50 focus:outline-none focus:ring-1 focus:ring-ring dark:border-[#46515c] dark:bg-[#1b2229] dark:text-[#f1f5f8]",
+                  !selectedOffice && !allowAll && "text-muted-foreground dark:text-[#8896a6]",
+                  triggerClassName
+                )}
+              >
+                <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-left">
+                  <Building2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
+                  <span className="min-w-0 flex-1 truncate">{displayText}</span>
+                </div>
+                <div className="flex items-center gap-1 shrink-0 ml-2">
+                  {allowClear && selectedOffice && !disabled && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleSelect(null);
+                      }}
+                      className="rounded-full p-0.5 hover:bg-muted text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="h-3 w-3" />
+                    </span>
+                  )}
+                  <ChevronsUpDown className="h-3.5 w-3.5 opacity-50 shrink-0" />
+                </div>
+              </Button>
+            </PopoverTrigger>
+          </TooltipTrigger>
+          {selectedOffice && !open && (
+            <TooltipContent
+              side="top"
+              align="start"
+              sideOffset={6}
+              className="z-[9999] max-w-sm rounded border border-slate-700 bg-slate-900 px-3 py-2 text-xs text-slate-100 shadow-xl dark:border-slate-600 dark:bg-slate-950"
+            >
+              <p className="font-bold text-amber-400">{selectedOffice.code}</p>
+              <p className="text-slate-200 mt-0.5 leading-snug">{selectedOffice.name}</p>
+              {selectedOffice.category && (
+                <p className="text-[11px] text-slate-400 mt-0.5">{selectedOffice.category}</p>
               )}
-              <ChevronsUpDown className="h-3.5 w-3.5 opacity-50 shrink-0" />
-            </div>
-          </Button>
-        </PopoverTrigger>
+            </TooltipContent>
+          )}
+        </Tooltip>
         <PopoverContent
           align="start"
           className="w-[max(var(--radix-popover-trigger-width),460px)] max-w-[92vw] p-0 shadow-lg border border-border dark:border-[#46515c] dark:bg-[#1b2229]"
