@@ -250,7 +250,7 @@ export function OfficeSelect({
   }, [allowAll, value, allValue, allLabel, selectedOffice, placeholder]);
 
   return (
-    <div className={cn("relative w-full", className)}>
+    <div className={cn("relative w-full min-w-0", className)}>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
@@ -262,14 +262,14 @@ export function OfficeSelect({
             disabled={disabled}
             title={displayText}
             className={cn(
-              "flex h-9 w-full items-center justify-between rounded-[4px] border border-border bg-background px-3 text-xs font-normal text-foreground hover:bg-muted/50 focus:outline-none focus:ring-1 focus:ring-ring dark:border-[#46515c] dark:bg-[#1b2229] dark:text-[#f1f5f8]",
+              "flex h-9 w-full min-w-0 max-w-full shrink items-center justify-between overflow-hidden rounded-[4px] border border-border bg-background px-3 text-xs font-normal text-foreground hover:bg-muted/50 focus:outline-none focus:ring-1 focus:ring-ring dark:border-[#46515c] dark:bg-[#1b2229] dark:text-[#f1f5f8]",
               !selectedOffice && !allowAll && "text-muted-foreground dark:text-[#8896a6]",
               triggerClassName
             )}
           >
-            <div className="flex items-center gap-2 truncate text-left" title={displayText}>
+            <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden text-left" title={displayText}>
               <Building2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground/70" />
-              <span className="truncate">{displayText}</span>
+              <span className="min-w-0 flex-1 truncate">{displayText}</span>
             </div>
             <div className="flex items-center gap-1 shrink-0 ml-2">
               {allowClear && selectedOffice && !disabled && (

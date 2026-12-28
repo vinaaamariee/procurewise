@@ -127,7 +127,7 @@ function PlanForm({ setup, isSaving, onCancel, onCreate }: { setup?: { offices: 
     }
   };
   return <FormShell title="APP / PPMP entry" description="Plan procurement with the PPMP project, funding, procurement mode, schedule, and budget metadata supplied in the reference schema." className="mt-7" onSubmit={submit}>
-    <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
       <Field label="Fiscal year"><Input value={String(year)} readOnly /></Field>
       <Field label="PAP code"><Input value={papCode} onChange={(event) => setPapCode(event.target.value)} placeholder="Programme / activity code" /></Field>
       <Field label="Project title"><Input value={projectTitle} onChange={(event) => setProjectTitle(event.target.value)} placeholder="Project title" /></Field>

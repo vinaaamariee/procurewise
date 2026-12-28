@@ -1294,7 +1294,7 @@ export default function DashboardLayout({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="mt-4 space-y-4 text-base">
+          <div className="mt-4 min-w-0 space-y-4 text-base">
             <div>
               <span className="block text-sm font-bold text-slate-600 dark:text-slate-400">
                 Full Name
@@ -1319,7 +1319,7 @@ export default function DashboardLayout({
                 {roleLabel}
               </p>
             </div>
-            <div>
+            <div className="min-w-0">
               <label
                 htmlFor="user-office-select"
                 className="mb-1.5 block text-base font-bold text-slate-900 dark:text-white"

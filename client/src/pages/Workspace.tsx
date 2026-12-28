@@ -1833,12 +1833,12 @@ function PurchaseRequestForm({
           </div>
 
           {/* Department / Office & Budget Allocation Details */}
-          <div className="grid gap-4 pt-2 sm:grid-cols-2">
-            <div>
+          <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+            <div className="min-w-0">
               <Label className="text-base font-bold text-slate-900 dark:text-slate-100">
                 Requesting Office / Department
               </Label>
-              <div className="mt-2">
+              <div className="mt-2 min-w-0">
                 <OfficeSelect
                   value={ppmpOfficeId}
                   valueMode="id"
